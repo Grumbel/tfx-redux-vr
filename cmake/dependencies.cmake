@@ -1,4 +1,8 @@
 find_package(OpenGL REQUIRED)
+option(TFX_USE_SYSTEM_GLFW "Use an installed GLFW instead of fetching it" OFF)
+if(TFX_USE_SYSTEM_GLFW)
+  find_package(glfw3 3.4 CONFIG REQUIRED)
+endif()
 if(NOT TARGET glfw)
   include(FetchContent)
   set(GLFW_BUILD_DOCS OFF CACHE BOOL "Build GLFW documentation")
