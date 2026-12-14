@@ -2898,7 +2898,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
     }
     if(pause_keys.update(keys, paused && !inspect && !result_evaluated, focused)) paused = false;
     auto const down{[&](int const key){return keys[static_cast<size_t>(key)] && !pause_keys.consumed(key);}};
-    auto const pressed{[&](int const key){
+    auto const pressed{[&](int const key, bool const bound = true){
       bool const active{down(key)};
       bool const edge{active && !held[static_cast<unsigned int>(key)]};
       held[static_cast<unsigned int>(key)] = active;
@@ -2910,8 +2910,9 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
       if(before != options.cheat.value().enabled) radio.show(tables.instruments().cheat_messages[options.cheat.value().enabled]);
       // Native 83970 clicks before dispatching a bound make code; the PLOP
       // prepass clears consumed cheat letters before they reach that handler.
-      if(!consumed && !inspect && !result_evaluated) sample(audio::sample_priority::background, audio::sample_id::key_click);
-      return !consumed;
+      if(consumed || !bound) return false;
+      if(!inspect && !result_evaluated) sample(audio::sample_priority::background, audio::sample_id::key_click);
+      return true;
     }};
     bool const f_key{!inspect && !result_evaluated && pressed(GLFW_KEY_F)};
     bool const alt_key{down(GLFW_KEY_LEFT_ALT) || down(GLFW_KEY_RIGHT_ALT)};
@@ -3574,21 +3575,23 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
           if(!player.arrestor_hook) player.arrested = false;
         }
         if(pressed(GLFW_KEY_W) && player.landed) player.wheel_brake = !player.wheel_brake;
-        if(pressed(GLFW_KEY_B) && !player.collision && !player_disabled && automatic_landing.phase == tfx::flight::automatic_landing_phase::inactive) {
-          if(down(GLFW_KEY_LEFT_ALT) || down(GLFW_KEY_RIGHT_ALT)) {
-            if(player.aircraft != tfx::flight::player_aircraft::raptor && !player.brake_chute_cut_away && player.fixed_speed >= 20) {
+        bool const chute_key{alt_key || down(GLFW_KEY_LEFT_SHIFT) || down(GLFW_KEY_RIGHT_SHIFT)};
+        bool const brake_fitted{chute_key ? player.aircraft != tfx::flight::player_aircraft::raptor : physical_player.aircraft.surfaces.air_brake_drag != 0};
+        if(pressed(GLFW_KEY_B, brake_fitted) && !player.collision && !player_disabled && automatic_landing.phase == tfx::flight::automatic_landing_phase::inactive) {
+          if(alt_key) {
+            if(!player.brake_chute_cut_away && player.fixed_speed >= 20) {
               player.brake_chute = true;
               scene.actor_event(player_visual, 15);
             }
-          } else if(down(GLFW_KEY_LEFT_SHIFT) || down(GLFW_KEY_RIGHT_SHIFT)) {
-            if(player.aircraft != tfx::flight::player_aircraft::raptor && player.brake_chute) {
+          } else if(chute_key) {
+            if(player.brake_chute) {
               player.brake_chute = false;
               player.brake_chute_cut_away = true;
               scene.actor_event(player_visual, 16);
             }
           } else {
             auto &condition{player_damage.systems[std::to_underlying(tfx::flight::aircraft_system::air_brake)]};
-            if(physical_player.aircraft.surfaces.air_brake_drag != 0 && condition != tfx::flight::system_condition::failed) {
+            if(condition != tfx::flight::system_condition::failed) {
               // Native 84F68 toggles the retained fraction, then only the
               // normal/active switch states. Fault conditions remain faults.
               physical_player.manual.air_brake_fraction = static_cast<double>(1.0 - physical_player.manual.air_brake_fraction);

@@ -35,6 +35,7 @@ Redux prepares the game files on first launch, then opens pilot enrolment. You c
 
 ## Fixes to original-game bugs
 
+- The airbrake switch is silent on aircraft without an airbrake.
 - The F-22’s canopy frame no longer has a hairline gap when viewed from the side.
 - After ejection, the empty aircraft crashes when it hits terrain or splashes down at sea. Ejecting from the F-117’s virtual cockpit shows the aircraft beneath the seat.
 - Missiles follow a falling aircraft to the ground. If its pilot ejects and the aircraft disappears in mid-air, incoming missiles fly on and fall.
