@@ -1,9 +1,113 @@
 #include "text.h"
 #include <algorithm>
+#include <iterator>
 #include <stdexcept>
 
 namespace tfx::presentation {
 namespace {
+
+// Whole authored lines from the PAR captions and the English briefing files.
+// Apply these before expanding player names and measuring or revealing glyphs.
+std::string_view corrected_line(std::string_view const line) {
+  struct correction {
+    std::string_view printed;
+    std::string_view corrected;
+  };
+  static constexpr correction lines[]{
+    {"AN EUROFIGHTER DETACHMENT HAS ARRIVED FROM ITALY",
+     "A EUROFIGHTER DETACHMENT HAS ARRIVED FROM ITALY"},
+    {"AND SARAJEVO WAS SELECTED FOR IT'S HEADQUATERS, APPARENTLY IN THE",
+     "AND SARAJEVO WAS SELECTED FOR ITS HEADQUARTERS, APPARENTLY IN THE"},
+    {"AND TAKE OUT ANY SAM SITES ON ROUTE.",
+     "AND TAKE OUT ANY SAM SITES EN ROUTE."},
+    {"AND UNITED NATION FORCES ARE EN ROUTE TO THE SCENE.",
+     "AND UNITED NATIONS FORCES ARE EN ROUTE TO THE SCENE."},
+    {"AS AN ESCULATION IN THE CONFLICT IS NOW INEVITABLE.",
+     "AS AN ESCALATION IN THE CONFLICT IS NOW INEVITABLE."},
+    {"AS THE WAR INTENSIFIED THE UN SECRETARY-GENERAL, BOUTROS-GAHLI,",
+     "AS THE WAR INTENSIFIED THE UN SECRETARY-GENERAL, BOUTROS-GHALI,"},
+    {"BANDITS HAVE JUST BROKE RADAR TRACK",
+     "BANDITS HAVE JUST BROKEN RADAR TRACK"},
+    {"DATE: 21TH JANUARY 1997",
+     "DATE: 21ST JANUARY 1997"},
+    {"FLEETS 200 MILE EXCLUSION ZONE",
+     "FLEET'S 200 MILE EXCLUSION ZONE"},
+    {"FLY CONDITIONS: HAZARDOUS",
+     "FLYING CONDITIONS: HAZARDOUS"},
+    {"GOTO READY ROOM.",
+     "GO TO READY ROOM."},
+    {"IN A VIOLENT COUP BY A LARGE FACTION OF THE NATIONS ARMED",
+     "IN A VIOLENT COUP BY A LARGE FACTION OF THE NATION'S ARMED"},
+    {"IN AN SPECIAL SECURITY COUNCIL SITTING, A DIFFICULT COMPROMISE",
+     "IN A SPECIAL SECURITY COUNCIL SITTING, A DIFFICULT COMPROMISE"},
+    {"INPOSING AN ARMS EMBARGO ON THE SIX FORMER YUGOSLAV REPUBLICS.",
+     "IMPOSING AN ARMS EMBARGO ON THE SIX FORMER YUGOSLAV REPUBLICS."},
+    {"INSTALLATION THEY WERE HELD AT AND RAISE IT TO THE GROUND!",
+     "INSTALLATION THEY WERE HELD AT AND RAZE IT TO THE GROUND!"},
+    {"IT MAY BE A LIBYIAN SPY PLANE.",
+     "IT MAY BE A LIBYAN SPY PLANE."},
+    {"ITS A CASE OF NOT IF THEY SEE ACTION.....BUT WHEN.",
+     "IT'S A CASE OF NOT IF THEY SEE ACTION.....BUT WHEN."},
+    {"LEAD A COORDINATED SURGICAL STRIKE IN AND",
+     "LED A COORDINATED SURGICAL STRIKE IN AND"},
+    {"LEAD BY BRIGADIER BALL HAVE CAPTURED THE BOSNIAN SERB",
+     "LED BY BRIGADIER BALL HAVE CAPTURED THE BOSNIAN SERB"},
+    {"LEAD BY THE US MARINES IN AN ATTEMPT TO STOP THE FIGHTING ",
+     "LED BY THE US MARINES IN AN ATTEMPT TO STOP THE FIGHTING "},
+    {"MERCENARIES.THE PILOTS WERE HAND PICKED, PROBABLY",
+     "MERCENARIES. THE PILOTS WERE HAND PICKED, PROBABLY"},
+    {"MISSION BRIEF FOR EUROFIGHER BLUE ANGEL SQUADRON",
+     "MISSION BRIEF FOR EUROFIGHTER BLUE ANGEL SQUADRON"},
+    {"OF AMMUNITIONS FACTORY",
+     "OF AN AMMUNITION FACTORY"},
+    {"OFFICAL UNITED NATIONS COMMUNICATION",
+     "OFFICIAL UNITED NATIONS COMMUNICATION"},
+    {"ON SERBIAN AND CROATION COMMAND AND COMMUNICATION",
+     "ON SERBIAN AND CROATIAN COMMAND AND COMMUNICATION"},
+    {"ONE LANGUAGE AND ONE RELIGION, BUT IT'S CLAN SYSTEM HAS KEPT THE",
+     "ONE LANGUAGE AND ONE RELIGION, BUT ITS CLAN SYSTEM HAS KEPT THE"},
+    {"PROVIDE CLOSE AIR SUPPORT FOR THE UN SAFEHAVENS",
+     "PROVIDE CLOSE AIR SUPPORT FOR THE UN SAFE HAVENS"},
+    {"RUETERS:",
+     "REUTERS:"},
+    {"SAFEHAVENS.",
+     "SAFE HAVENS."},
+    {"SARAJEVO,THE CAPITAL OF MUSLIM BOSNIA AND MASSIVE",
+     "SARAJEVO, THE CAPITAL OF MUSLIM BOSNIA AND MASSIVE"},
+    {"TAKE OFF FROM FREINDLY BASE IN COLOMBIA",
+     "TAKE OFF FROM FRIENDLY BASE IN COLOMBIA"},
+    {"THE RECOVERY OF THE BLACKBOX SHOWS NO EVIDENCE IN YOUR FAVOUR...",
+     "THE RECOVERY OF THE BLACK BOX SHOWS NO EVIDENCE IN YOUR FAVOUR..."},
+    {"THE SERBIAN AIRFORCE HAS BEEN EFFECTIVELY REMOVED FROM THE",
+     "THE SERBIAN AIR FORCE HAS BEEN EFFECTIVELY REMOVED FROM THE"},
+    {"THE UNITED NATIONS AIRFORCE HAS CARRIED OUT RAIDS",
+     "THE UNITED NATIONS AIR FORCE HAS CARRIED OUT RAIDS"},
+    {"THE UNITED NATIONS RAPID DEPLOYMENT FORCE IS TO BE DISPANDED",
+     "THE UNITED NATIONS RAPID DEPLOYMENT FORCE IS TO BE DISBANDED"},
+    {"THE WARLORDS FORT AND END ANY POSSIBLE THREAT",
+     "THE WARLORD'S FORT AND END ANY POSSIBLE THREAT"},
+    {"THREATS TO THE PEACE,AND FOR THE SUPPRESSION ",
+     "THREATS TO THE PEACE, AND FOR THE SUPPRESSION "},
+    {"TO ESCAPE WITH AN OFFICIAL REPREMAND..BUT I DONT WANT",
+     "TO ESCAPE WITH AN OFFICIAL REPRIMAND..BUT I DON'T WANT"},
+    {"TO SEEK AND DESTROY THE SERBIAN AND CROATION",
+     "TO SEEK AND DESTROY THE SERBIAN AND CROATIAN"},
+    {"UN WAR SHIP SUNK IN SURPRISE ATTACK",
+     "UN WARSHIP SUNK IN SURPRISE ATTACK"},
+    {"WARNING LOW VISABILITY",
+     "WARNING LOW VISIBILITY"},
+    {"WAS NEGOCIATED",
+     "WAS NEGOTIATED"},
+    {"WE HOPE THIS WILL FORCE THE SERB AND CROATIONS TO THE CONFERNCE TABLE",
+     "WE HOPE THIS WILL FORCE THE SERBS AND CROATIANS TO THE CONFERENCE TABLE"},
+    {"WELL DONE, LETS CALL IT A DAY.",
+     "WELL DONE, LET'S CALL IT A DAY."},
+    {"YOURE NOT THE KIND OF PILOT WE WANT IN THIS OUTFIT...",
+     "YOU'RE NOT THE KIND OF PILOT WE WANT IN THIS OUTFIT..."},
+  };
+  auto const found{std::ranges::find(lines, line, &correction::printed)};
+  return found == std::end(lines) ? line : found->corrected;
+}
 
 std::string substitute(std::string_view const line, variables const &state) {
   // Native 0xb14dc recognises a variable up to a space or terminator, and formats numeric values as signed long.
@@ -32,7 +136,7 @@ std::string substitute(std::string_view const line, variables const &state) {
 
 } // anonymous namespace
 
-prepared_text prepare_text(text_block const &source, variables const &state, presentation::fonts const &fonts, external_text resolve) {
+prepared_text prepare_text(text_block const &source, variables const &state, presentation::fonts const &fonts, external_text resolve, caption_spelling const spelling) {
   std::string raw{source.text};
   unsigned int constexpr maximum_external_depth{32};
   unsigned int constexpr maximum_lines{20};
@@ -60,7 +164,7 @@ prepared_text prepare_text(text_block const &source, variables const &state, pre
       char const letter{raw[cursor++]};
       line.push_back(letter >= 'a' && letter <= 'z' ? static_cast<char>(letter - ('a' - 'A')) : letter);
     }
-    line = substitute(line, state);
+    line = substitute(spelling == caption_spelling::corrected ? corrected_line(line) : std::string_view{line}, state);
     // The shipped text fits the native twenty 80-byte buffers; reject overflow instead of corrupting adjacent rows/state.
     if(result.lines.size() == maximum_lines || line.size() >= line_buffer_bytes) throw std::runtime_error{"presentation text exceeds the native line buffers"};
     int16_t const width{math::signed_word(static_cast<uint16_t>(fonts.measure(source.font, line)))};

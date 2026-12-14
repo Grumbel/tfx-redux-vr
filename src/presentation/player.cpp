@@ -20,7 +20,7 @@ dac_palette media_palette(std::span<uint8_t const> const media) {
 scene_player::scene_player(node_kind const type, clip const &clip, std::span<uint8_t const> const media,
   fonts const &fonts, variables const &state, external_text resolve,
   dac_palette const &current_palette, dac_palette const &text_palette,
-  scene_counters const counters, scene_input &input)
+  scene_counters const counters, scene_input &input, caption_spelling const spelling)
   : kind{type},
     source{clip},
     font_data{fonts},
@@ -31,7 +31,7 @@ scene_player::scene_player(node_kind const type, clip const &clip, std::span<uin
     displayed_colours{},
   phase{playback_phase::fade_in},
     fade_stages{kind == node_kind::text ? 40 : stages(source.fade_in)} {
-  if(source.text) caption = prepare_text(*source.text, state, font_data, std::move(resolve));
+  if(source.text) caption = prepare_text(*source.text, state, font_data, std::move(resolve), spelling);
   if(kind == node_kind::image) {
     background = resources::decode_screen(media).image;
   } else if(kind == node_kind::animation) {

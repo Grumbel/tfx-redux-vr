@@ -73,7 +73,7 @@ int main(int const argc, char const *const argv[]) try {
     tfx::presentation::scene_player player{statement.kind, clip, media, tables.presentation_fonts(), variables, [&](std::string_view const filename){
       auto const content{game.read("english/" + std::string{filename})};
       return std::string{content.begin(), content.end()};
-    }, current, tables.text_palette, {0, 0}, input};
+    }, current, tables.text_palette, {0, 0}, input, tfx::presentation::caption_spelling::original};
     // Fade steps are verified independently; leave the fast text clock stationary during the ramp.
     while(player.stage() == tfx::presentation::playback_phase::fade_in) player.advance({0, 0}, input, sequence);
     for(unsigned int frame{0}; frame != 64 && player.stage() == tfx::presentation::playback_phase::content; ++frame) {

@@ -36,7 +36,8 @@ public:
   reveal_progress const &state() const;
 };
 using external_text = std::function<std::string(std::string_view)>;
-prepared_text prepare_text(text_block const &source, variables const &state, fonts const &fonts, external_text resolve = {});
+enum class caption_spelling { original, corrected };
+prepared_text prepare_text(text_block const &source, variables const &state, fonts const &fonts, external_text resolve = {}, caption_spelling spelling = caption_spelling::corrected);
 void draw_text(render::framebuffer &target, prepared_text const &text, fonts const &fonts, unsigned int characters = std::numeric_limits<unsigned int>::max(), render::framebuffer *coverage = nullptr);
 
 } // namespace tfx::presentation

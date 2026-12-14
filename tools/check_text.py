@@ -67,7 +67,7 @@ for program in programs:
                         video.reset();image.call(0xb1b5c,limit=5000000)
                         rows.append(f"{int(program['id'],16)} {function_index} {node['index']} {language} {visible}\n");cases.append((program['name'],function['name'],node['index'],language+' prefix '+str(visible),metadata+video.pixels()+video.coverage()));prefix_cases+=1
     print(program['name'],'native text composed',flush=True)
-result=subprocess.run([str(args.build/'text_probe'),str(data_dir)],input=''.join(rows).encode(),capture_output=True)
+result=subprocess.run([str(args.build/'text_probe'),str(data_dir),'--original'],input=''.join(rows).encode(),capture_output=True)
 assert result.returncode==0,result.stderr.decode()
 at=0;failures=[]
 for program,function,node,language,expected in cases:

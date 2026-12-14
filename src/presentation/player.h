@@ -43,7 +43,7 @@ public:
   scene_player(node_kind kind, clip const &source, std::span<uint8_t const> media,
     fonts const &fonts, variables const &state, external_text resolve,
     dac_palette const &current_palette, dac_palette const &text_palette,
-    scene_counters counters, scene_input &input);
+    scene_counters counters, scene_input &input, caption_spelling spelling = caption_spelling::corrected);
   // One native content iteration or palette-ramp retrace; clocks are supplied by the host.
   bool advance(scene_counters counters, scene_input &input, sequence_controls &sequence);
   render::framebuffer const &image() const;

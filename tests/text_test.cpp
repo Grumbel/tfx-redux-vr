@@ -47,6 +47,24 @@ int main() try {
     return std::string{"hello\n"};
   });
   require(text.lines.size() == 1 && text.lines[0].text == "HELLO", "external text must replace the preceding block");
+  block.text = "the united nations rapid deployment force is to be dispanded\r\nas an esculation in the conflict is now inevitable.";
+  text = tfx::presentation::prepare_text(block, state, fonts);
+  require(text.lines[0].text.ends_with("TO BE DISBANDED") && text.lines[1].text.starts_with("AS AN ESCALATION"), "carrier-loss caption spelling differs");
+  block.text = "^brief923.txt";
+  text = tfx::presentation::prepare_text(block, state, fonts, [](std::string_view){
+    return std::string{"installation they were held at and raise it to the ground!"};
+  });
+  std::string const corrected{"INSTALLATION THEY WERE HELD AT AND RAZE IT TO THE GROUND!"};
+  auto const width{fonts.measure(block.font, corrected)};
+  require(text.lines[0].text == corrected && text.characters == corrected.size()
+    && text.lines[0].width == static_cast<int>(width) && text.lines[0].position.x == 160 - static_cast<int>(width / 2), "briefing reveal and centring must use the corrected spelling");
+  state["testname"] = std::string{"WAS NEGOCIATED"};
+  block.text = "%testname\nwas negociated elsewhere";
+  text = tfx::presentation::prepare_text(block, state, fonts);
+  require(text.lines[0].text == "WAS NEGOCIATED" && text.lines[1].text == "WAS NEGOCIATED ELSEWHERE", "only complete authored lines should be corrected");
+  block.text = "was negociated";
+  text = tfx::presentation::prepare_text(block, state, fonts, {}, tfx::presentation::caption_spelling::original);
+  require(text.lines[0].text == "WAS NEGOCIATED", "original spelling for the DOS comparison differs");
   block.text = "%missing";
   rejects([&]{tfx::presentation::prepare_text(block, state, fonts);});
   block.text = std::string(80, 'A');

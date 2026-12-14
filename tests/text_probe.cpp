@@ -6,7 +6,8 @@
 #include "resources/executable_tables.h"
 
 int main(int const argc, char const *const argv[]) try {
-  if(argc != 2) throw std::runtime_error{"text_probe DATA_DIRECTORY"};
+  bool const original{argc == 3 && std::string_view{argv[2]} == "--original"};
+  if(argc != 2 && !original) throw std::runtime_error{"text_probe DATA_DIRECTORY [--original]"};
   auto const directory{tfx::resources::find_game_archive(argv[1]).parent_path()};
   tfx::resources::archive const game{directory / "DID.DAT"};
   tfx::resources::executable_tables const tables{directory / "TFX.DAT"};
@@ -36,7 +37,7 @@ int main(int const argc, char const *const argv[]) try {
     auto const text{tfx::presentation::prepare_text(source, variables, tables.presentation_fonts(), [&](std::string_view const filename){
       auto const content{game.read(language + "/" + std::string{filename})};
       return std::string{content.begin(), content.end()};
-    })};
+    }, original ? tfx::presentation::caption_spelling::original : tfx::presentation::caption_spelling::corrected)};
     word(text.lines.size());
     word(text.characters);
     word(text.font);
