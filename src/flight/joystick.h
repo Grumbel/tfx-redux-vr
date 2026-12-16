@@ -1,9 +1,26 @@
 #pragma once
 
+#include <optional>
+#include <span>
+#include <string>
+#include <string_view>
 #include "math/native.h"
 #include "simulation/timing.h"
 
 namespace tfx::flight {
+
+enum class joystick_role { auxiliary, generic, flight_stick };
+struct joystick_device {
+  int slot;
+  std::string name;
+  std::string id; // GLFW device GUID and occurrence among identical devices.
+  int axes;
+  int buttons;
+  joystick_role role;
+  bool operator==(joystick_device const &) const = default;
+};
+joystick_role classify_joystick(std::string_view name);
+joystick_device const *select_joystick(std::span<joystick_device const> devices, std::string_view saved_id, std::optional<unsigned int> slot_override);
 
 // Normalized digital-device axes enter after the DOS resistance calibration.
 // Retain its signed-square response, JOYSCALE, word conversion and +/-512 clamp.

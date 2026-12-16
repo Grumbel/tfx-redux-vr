@@ -189,6 +189,28 @@ int main() try {
   save_graphics(root, state);
   require(!load_graphics(root).escape_ejects, "switching back to Menu did not replace the saved Escape binding");
   require(load_graphics(root).flight_control == control_source::keyboard, "switching back to Keyboard did not replace the saved joystick");
+  using tfx::flight::classify_joystick;
+  using tfx::flight::joystick_device;
+  std::array<joystick_device, 2> const devices{{
+    {0, "X56 Throttle", "throttle/0", 8, 32, classify_joystick("X56 Throttle")},
+    {1, "X56 Stick", "stick/0", 5, 16, classify_joystick("X56 Stick")}
+  }};
+  flight_menu.set_joysticks(devices);
+  state.joystick_slot_override = 0;
+  flight_menu.click({243, 60});  // Device...
+  require(flight_menu.page() == tfx::presentation::configuration_page::joysticks, "could not reach the device picker");
+  flight_menu.click({70, 68});   // Stick in the second row
+  require(state.joystick_device == "stick/0" && !state.joystick_slot_override && preferences.control == control_source::joystick, "choosing the stick did not enable it and clear the slot override");
+  state.joystick_slot_override = 0;
+  save_graphics(root, state);
+  loaded = load_graphics(root);
+  require(loaded.joystick_device == "stick/0" && !loaded.joystick_slot_override && loaded.flight_control == control_source::joystick, "saving a device must retain its identity and discard the temporary USB slot");
+  flight_menu.set_joysticks({});
+  require(flight_menu.widgets().size() == 2 && state.joystick_device == "stick/0", "unplugging the chosen stick left stale device buttons or lost the choice");
+  flight_menu.click({35, 35});   // Automatic
+  flight_menu.press(0x01);
+  save_graphics(root, state);
+  require(flight_menu.page() == tfx::presentation::configuration_page::main && load_graphics(root).joystick_device.empty() && !state.joystick_slot_override, "switching back to automatic did not clear the device selection");
   std::ifstream original{root / "TFX.CFG"};
   std::string line;
   std::getline(original, line);

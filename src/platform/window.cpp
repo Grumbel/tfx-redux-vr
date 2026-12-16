@@ -1,4 +1,5 @@
 #include "window.h"
+#include "platform/joysticks.h"
 #include <algorithm>
 #include <cmath>
 #include <iostream>
@@ -35,6 +36,7 @@ display_area viewport(int const width, int const height, vec2<int> const &size, 
 glfw_runtime::glfw_runtime() {
   glfwSetErrorCallback([](int const code, char const *const message){std::cerr << "ERROR: GLFW " << code << ": " << message << std::endl;});
   if(!glfwInit()) throw std::runtime_error{"GLFW could not initialise a desktop display"};
+  watch_joysticks();
 }
 glfw_runtime::~glfw_runtime() {
   glfwTerminate();

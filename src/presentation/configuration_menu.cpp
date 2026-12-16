@@ -74,6 +74,12 @@ void configuration_menu::request_quit() {
 std::span<configuration_button const> configuration_menu::widgets() const {
   return buttons;
 }
+void configuration_menu::set_joysticks(std::span<flight::joystick_device const> const connected) {
+  if(std::ranges::equal(devices, connected)) return;
+  devices.assign(connected.begin(), connected.end());
+  if(current == configuration_page::joysticks) rebuild();
+}
+
 void configuration_menu::rebuild() {
   buttons.clear();
   form = {};
@@ -92,6 +98,26 @@ void configuration_menu::rebuild() {
       .enabled{enabled},
     });
   }};
+  if(current == configuration_page::joysticks) {
+    form = {.position{0, 0}, .size{38, 23}, .border{dialogue_border::raised}};
+    bool const automatic{redux->joystick_device.empty() && !redux->joystick_slot_override};
+    auto const *selected{flight::select_joystick(devices, redux->joystick_device, redux->joystick_slot_override)};
+    add("AUTOMATIC", 2, 2, configuration_item::steering_device, 0, automatic);
+    unsigned int const spacing{devices.size() <= 8 ? 2u : 1u};
+    for(unsigned int i{0}; i != devices.size(); ++i) {
+      auto const &device{devices[i]};
+      std::string label{std::to_string(device.slot) + "  " + device.name};
+      if(automatic && selected == &device) label += " (AUTO)";
+      while(!label.empty() && font.measure(label) > 32 * dialogue_cell_pixels) label.pop_back();
+      add(label, 2, static_cast<uint8_t>(4 + i * spacing), configuration_item::steering_device,
+        static_cast<uint8_t>(i + 1), !automatic && selected == &device, device.axes >= 2);
+      buttons.back().drawing.size.x = 33;
+      buttons.back().drawing.left_aligned = true;
+    }
+    add("DONE", 16, 21, configuration_item::back);
+    buttons.back().drawing.size.x = 5;
+    return;
+  }
   if(current == configuration_page::volume) {
     form = {.position{4, 4}, .size{30, 14}, .border{dialogue_border::raised}};
     add("DONE", 11, 10, configuration_item::back);
@@ -132,6 +158,7 @@ void configuration_menu::rebuild() {
     buttons.back().drawing.size.x = static_cast<uint8_t>(font.measure(assets.sources[2]) / dialogue_cell_pixels + 1);
     add(arcade ? assets.missing_joystick : assets.sources[0], 20, 3, configuration_item::source, 0, preferences.control == flight::control_source::keyboard, !arcade);
     buttons.back().drawing.size.x = static_cast<uint8_t>(font.measure(assets.sources[0]) / dialogue_cell_pixels + 1);
+    if(redux && !arcade) add("DEVICE...", 28, 3, configuration_item::choose_joystick);
     add("<", 10, 5, configuration_item::sensitivity, 0);
     std::array<char, 64> scale{};
     // Native menu labels truncate, while the persisted JOYSCALE value rounds.
@@ -185,6 +212,14 @@ configuration_action configuration_menu::select(unsigned int const index) {
   uint8_t const value{buttons[index].value};
   if(!buttons[index].enabled) return configuration_action::none;
   switch(item) {
+  case configuration_item::choose_joystick:
+    current = configuration_page::joysticks;
+    break;
+  case configuration_item::steering_device:
+    redux->joystick_device = value ? devices.at(value - 1).id : std::string{};
+    redux->joystick_slot_override.reset();
+    redux->flight_control = preferences.preferred_control = preferences.control = flight::control_source::joystick;
+    break;
   case configuration_item::volume:
     current = configuration_page::volume;
     volume_row = 0;
@@ -324,6 +359,13 @@ bool configuration_menu::entering_recording_name() const {
   return editing_video_name;
 }
 void configuration_menu::press(uint8_t const scan, bool const shift) {
+  if(current == configuration_page::joysticks) {
+    if(scan == 0x01 || scan == 0x1c) {
+      current = configuration_page::main;
+      rebuild();
+    }
+    return;
+  }
   if(current == configuration_page::volume) {
     int &level{volume_row ? redux->audio.music_volume : redux->audio.sound_volume};
     switch(scan) {
@@ -356,6 +398,14 @@ void configuration_menu::press(uint8_t const scan, bool const shift) {
 void configuration_menu::draw(render::framebuffer &target) const {
   draw_dialogue_form(target, form);
   for(auto const &button : buttons) if(button.item != configuration_item::cd_music) draw_dialogue_widget(target, font, form, button.drawing);
+  if(current == configuration_page::joysticks) {
+    auto const title{"STEERING DEVICE"};
+    font.draw(target, {160 - font.measure(title) / 2, 17}, title, dialogue_palette_base + 15);
+    if(devices.empty()) font.draw(target, {32, 58}, "NO CONTROLLERS DETECTED", dialogue_palette_base + 15);
+    else if(!flight::select_joystick(devices, redux->joystick_device, redux->joystick_slot_override))
+      font.draw(target, {107, 33}, "KEYBOARD FALLBACK", dialogue_palette_base + 15);
+    return;
+  }
   if(current == configuration_page::volume) {
     font.draw(target, {160 - font.measure("VOLUME") / 2, 51}, "VOLUME", dialogue_palette_base + 15);
     for(unsigned int row{0}; row < slider_rows.size(); ++row) {

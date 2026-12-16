@@ -99,7 +99,7 @@ else()
 endif()
 
 if(help MATCHES "--resolution")
-  foreach(option replay resolution fov draw-distance lod-scale max-aircraft-dot-size enable-airspeed-thrust disable-airspeed-thrust)
+  foreach(option list-joysticks replay resolution fov draw-distance lod-scale max-aircraft-dot-size enable-airspeed-thrust disable-airspeed-thrust)
     if(NOT help MATCHES "--${option}")
       message(FATAL_ERROR "Redux --${option} is missing from help")
     endif()

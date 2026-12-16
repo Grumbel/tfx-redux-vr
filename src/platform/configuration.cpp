@@ -1,6 +1,7 @@
 #include "configuration.h"
 #include <iostream>
 #include "platform/keyboard.h"
+#include "platform/joysticks.h"
 #include "configuration/save.h"
 #include "presentation/graphics_menu.h"
 
@@ -137,7 +138,7 @@ presentation::configuration_action configure_flight(window &window, resources::e
     }
     bool const escape{glfwGetKey(host, GLFW_KEY_ESCAPE) == GLFW_PRESS};
     if(escape && !escape_held) {
-      if(menu.page() == presentation::configuration_page::volume) menu.press(0x01);
+      if(menu.page() == presentation::configuration_page::volume || menu.page() == presentation::configuration_page::joysticks) menu.press(0x01);
       else {
         result = presentation::configuration_action::resume;
         break;
@@ -149,17 +150,18 @@ presentation::configuration_action configure_flight(window &window, resources::e
     if(mouse && !mouse_held) {
       if(auto const pointer{window.cursor_position()}) {
         auto const previous_control{graphics ? graphics->flight_control : std::nullopt};
+        auto const previous_device{graphics ? graphics->joystick_device : std::string{}};
         bool const previous_escape_ejects{graphics && graphics->escape_ejects};
         auto const action{menu.click(*pointer)};
-        if(graphics && (graphics->flight_control != previous_control || graphics->escape_ejects != previous_escape_ejects)) {
+        if(graphics && (graphics->flight_control != previous_control || graphics->joystick_device != previous_device || graphics->escape_ejects != previous_escape_ejects)) {
           try {
             // Save the clicked control without copying this launch's display or audio overrides.
             auto saved{configuration::load_graphics(directory)};
             if(graphics->flight_control != previous_control) saved.flight_control = graphics->flight_control;
-            else saved.escape_ejects = graphics->escape_ejects;
+            if(graphics->joystick_device != previous_device) saved.joystick_device = graphics->joystick_device;
+            if(graphics->escape_ejects != previous_escape_ejects) saved.escape_ejects = graphics->escape_ejects;
             configuration::save_graphics(directory, saved);
           } catch(std::exception const &error) {
-            graphics->flight_control = previous_control;
             std::cerr << "Could not save flight controls: " << error.what() << '\n';
           }
         }
@@ -207,6 +209,7 @@ presentation::configuration_action configure_flight(window &window, resources::e
         }
       }
     }
+    if(menu.page() == presentation::configuration_page::joysticks) menu.set_joysticks(connected_joysticks());
     auto image{background};
     menu.draw(image);
     if(menu.page() == presentation::configuration_page::confirm_eject) {

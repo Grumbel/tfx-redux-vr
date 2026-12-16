@@ -43,6 +43,32 @@ constexpr auto bindings(bool const flightstick) {
 std::array constexpr profiles{bindings(false), bindings(true)};
 } // anonymous namespace
 
+joystick_role classify_joystick(std::string_view const name) {
+  std::string lower{name};
+  for(char &c : lower) {
+    if(c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+  }
+  // A driver can call both halves a joystick; look for the auxiliary device first.
+  if(lower.contains("throttle") || lower.contains("pedal") || lower.contains("rudder")) return joystick_role::auxiliary;
+  if(lower.contains("stick") || lower.contains("yoke") || lower.contains("hotas")) return joystick_role::flight_stick;
+  return joystick_role::generic;
+}
+
+joystick_device const *select_joystick(std::span<joystick_device const> const devices, std::string_view const saved_id, std::optional<unsigned int> const slot_override) {
+  joystick_device const *best{nullptr};
+  for(auto const &device : devices) {
+    if(device.axes < 2) continue;
+    if(slot_override) {
+      if(device.slot == static_cast<int>(*slot_override)) return &device;
+    } else if(!saved_id.empty()) {
+      if(device.id == saved_id) return &device;
+    } else if(device.role != joystick_role::auxiliary && (!best || device.role > best->role)) {
+      best = &device;
+    }
+  }
+  return best;
+}
+
 vec2<int16_t> joystick_axes(vec2f const &normalised, float const scale) {
   vec2<int16_t> result;
   for(unsigned int axis{0}; axis != 2; ++axis) {

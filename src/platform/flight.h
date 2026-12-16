@@ -30,7 +30,6 @@ struct flight_options {
   std::string grid{};
   std::optional<vec2<unsigned int>> cell{};
   std::optional<std::filesystem::path> screenshot{};
-  std::optional<unsigned int> joystick{};
   unsigned int scale{0};
   unsigned int scene_radius{6};
   unsigned int frame_limit{0};

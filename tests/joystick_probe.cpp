@@ -6,6 +6,29 @@
 #include "flight/joystick.h"
 
 int main(int const argc, char const *const argv[]) try {
+  using tfx::flight::classify_joystick;
+  using tfx::flight::joystick_device;
+  using tfx::flight::select_joystick;
+  std::vector<joystick_device> devices{
+    {0, "X56 Throttle Joystick", "throttle", 8, 32, classify_joystick("X56 Throttle Joystick")},
+    {1, "Gamepad", "pad", 4, 8, classify_joystick("Gamepad")},
+    {2, "X56 Stick", "stick", 5, 16, classify_joystick("X56 Stick")},
+    {3, "Trim stick", "trim", 1, 4, classify_joystick("Trim stick")}
+  };
+  if(select_joystick(devices, {}, {}) != &devices[2]
+      || select_joystick(devices, "throttle", {}) != &devices[0]
+      || select_joystick(devices, "stick", 0) != &devices[0]
+      || select_joystick(devices, "stick", 3)
+      || select_joystick(devices, "disconnected", {})
+      || select_joystick(devices, {}, 15)) throw std::runtime_error{"split HOTAS selection or explicit overrides failed"};
+  devices.erase(devices.begin()); // The same stick returns in a different USB slot.
+  devices[1].slot = 0;
+  if(select_joystick(devices, "stick", {}) != &devices[1]) throw std::runtime_error{"the saved stick was tied to its previous slot"};
+  devices.resize(1);
+  if(select_joystick(devices, {}, {}) != &devices.front()) throw std::runtime_error{"ordinary controllers must still steer"};
+  devices.front().role = classify_joystick("Rudder Pedals");
+  if(select_joystick(devices, {}, {})) throw std::runtime_error{"automatic steering selected pedals"};
+
   for(uint8_t profile{0}; profile != 2; ++profile) {
     tfx::flight::joystick_buttons stick;
     using tfx::flight::joystick_action;

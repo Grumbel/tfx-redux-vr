@@ -6,7 +6,9 @@ Press **Alt+Enter** to toggle fullscreen, or launch with `--fullscreen`. Returni
 
 Use the nose of the rotating aircraft cursor to click arming controls. Click the aircraft preview to rotate it with the mouse. Rotation captures the mouse until you click again, right-click or switch windows. Select a store and aim the cross at an available pylon. The cross turns white when a click will fit the store. You can click **OK** with a store still selected. Right-click or Escape ends placement. From idle preflight arming, Escape goes back to the previous screen. During in-flight rearming it asks before returning without applying changes.
 
-Press **backtick** (the key to the left of **1**) to open the flight menu. With the default controls, **Escape** also opens it while you’re aboard. In **Simple**, **Realistic** or **Military-spec**, choose **Keyboard** or **Joystick**. Redux remembers the choice the next time you play. **Arcade** uses the mouse and restores your chosen controller when you leave Arcade. The arrow keys steer and Alt+left/right operates the rudder. With Joystick selected, Redux uses the first available stick and falls back to the keyboard while it is disconnected.
+Press **backtick** (the key to the left of **1**) to open the flight menu. With the default controls, **Escape** also opens it while you’re aboard. In **Simple**, **Realistic** or **Military-spec**, choose **Keyboard** or **Joystick**. **Arcade** uses the mouse and restores your preferred controller when you leave Arcade. The arrow keys steer and Alt+left/right operates the rudder.
+
+With **Joystick** selected, **Automatic** prefers a flight stick or yoke, then an ordinary controller. To pick the stick on a split HOTAS such as the X56, open **Device…** and select it by name. Redux remembers the device when USB slots change and uses keyboard steering while it’s unplugged. The stick supplies pitch, roll and the first four buttons. Use the keyboard for throttle and rudder.
 
 Military-spec and Realistic accept manual rudder input below 205 m/s (about 398 knots true airspeed). At higher speeds the rudder returns to centre. Bank to turn at those speeds.
 
@@ -14,7 +16,7 @@ Military-spec and Realistic accept manual rudder input below 205 m/s (about 398 
 
 The saved `LANG` values are 1 English, 2 French, 3 German, 4 Italian and 5 Spanish. `--language=NAME` overrides the saved choice for this run.
 
-Fresh installations start with **Military-spec flight and keyboard steering**. Redux reads the flight model from `TFX.CFG`. It also uses that file’s controller setting until you make a choice in the flight menu, which is saved in `REDUX.CFG`. For one launch, `--flight-model` selects `arcade`, `simple`, `realistic` or `military-spec`, and `--control` selects `keyboard`, `mouse` or `joystick` where the model supports it. `--joystick=N` selects a particular device (0–15). A DOS configuration without `MODEL` starts in Arcade.
+Fresh installations start with **Military-spec flight and keyboard steering**. Redux reads the flight model from `TFX.CFG`. It also uses that file’s controller setting until you make a choice in the flight menu, which is saved in `REDUX.CFG`. For one launch, `--flight-model` selects `arcade`, `simple`, `realistic` or `military-spec`, and `--control` selects `keyboard`, `mouse` or `joystick` where the model supports it. `--list-joysticks` prints controller names and slot numbers. `--joystick=N` selects a slot (0–15) for that launch. A DOS configuration without `MODEL` starts in Arcade.
 
 Joystick buttons follow the original mapping: fire, select ground weapons, select air weapons and cycle targets on buttons 1–4. Stick sensitivity uses the original `JOYSCALE` setting.
 

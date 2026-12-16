@@ -3,6 +3,7 @@
 #include <vector>
 #include "configuration/graphics.h"
 #include "configuration/settings.h"
+#include "flight/joystick.h"
 #include "presentation/dialogue.h"
 
 namespace tfx::presentation {
@@ -50,7 +51,8 @@ enum class configuration_page {
   realism,
   confirm_quit,
   confirm_eject,
-  volume
+  volume,
+  joysticks
 };
 enum class configuration_action {
   none,
@@ -89,7 +91,9 @@ enum class configuration_item {
   airspeed_thrust,
   escape_key,
   volume,
-  back
+  back,
+  choose_joystick,
+  steering_device
 };
 struct configuration_button {
   dialogue_widget drawing;
@@ -110,6 +114,7 @@ private:
   configuration_audio *audio;
   configuration::graphics_settings *redux;
   bool pilot_ejected;
+  std::vector<flight::joystick_device> devices;
   unsigned int volume_row{0};
   bool dragging_volume{false};
   dialogue_form form;
@@ -119,6 +124,7 @@ public:
   configuration_menu(configuration::settings &preferences, configuration_menu_assets const &assets, widget_font const &font, std::string &recording_name, configuration_audio *audio = nullptr, configuration::graphics_settings *redux = nullptr, bool pilot_ejected = false);
   configuration_page page() const;
   void request_quit();
+  void set_joysticks(std::span<flight::joystick_device const> connected);
   std::span<configuration_button const> widgets() const;
   configuration_action select(unsigned int index);
   configuration_action click(vec2<int16_t> const &position);

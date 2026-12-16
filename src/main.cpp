@@ -19,6 +19,8 @@
 #include <boost/program_options.hpp>
 #include "platform/audio_output.h"
 #include "platform/flight.h"
+#include "platform/joysticks.h"
+#include "platform/window.h"
 #include "platform/presentations.h"
 #include "platform/recording.h"
 #include "audio/runtime.h"
@@ -107,7 +109,8 @@ auto main(int const argc, char const *const argv[])->int try {
     ("enable-airspeed-thrust", "Vary engine thrust with Mach and altitude (default in Military-spec and Realistic)")
     ("disable-airspeed-thrust", "Use the original TFX thrust calculation for this session")
     ("control", boost::program_options::value<std::string>()->value_name("NAME"), "Use keyboard, mouse or joystick for this launch")
-    ("joystick", boost::program_options::value<std::string>()->value_name("N"), "Select joystick 0..15 (default: first available); enables joystick input")
+    ("joystick", boost::program_options::value<std::string>()->value_name("N"), "Use joystick slot 0..15 for steering (see --list-joysticks)")
+    ("list-joysticks", "List connected controllers and their joystick slots")
     ("music", boost::program_options::value<std::string>()->value_name("NAME"), "Synth: none, soundblaster-fm, roland-lapc, roland-scc1a or roland-sc55")
     ("cd-music", "Use CD music during flight, independently of the selected synth")
     ("no-cd-music", "Use the selected synth during flight instead of CD music")
@@ -320,6 +323,17 @@ auto main(int const argc, char const *const argv[])->int try {
     throw std::runtime_error{"--capture-scene requires --mission and --screenshot; cannot combine with inspection, presentations, replay or flight stepping"};
   }
 #endif // NDEBUG
+  if(arguments.contains("list-joysticks")) {
+    tfx::platform::glfw_runtime runtime;
+    auto const devices{tfx::platform::connected_joysticks()};
+    auto const *automatic{tfx::flight::select_joystick(devices, {}, {})};
+    if(devices.empty()) std::cout << "No joysticks detected.\n";
+    for(auto const &device : devices) {
+      std::cout << device.slot << ": " << device.name << " (" << device.axes << " axes, " << device.buttons << " buttons)"
+                << (&device == automatic ? " [automatic steering]" : "") << '\n';
+    }
+    return EXIT_SUCCESS;
+  }
   if(cd_cue && cd_audio_directory) throw std::runtime_error{"choose either --cd-cue or --cd-audio-dir"};
   if(career_rules && !direct_mission) throw std::runtime_error{"--career-rules requires --mission"};
   auto const archive_path{tfx::resources::select_game_archive(data_directory, cd_cue)};
@@ -332,6 +346,7 @@ auto main(int const argc, char const *const argv[])->int try {
   }
   for(auto const &[field, value] : graphics_overrides) tfx::configuration::set_graphics_value(graphics, field, value);
   graphics.airspeed_thrust_override = airspeed_thrust_override;
+  graphics.joystick_slot_override = joystick;
   auto preferences{tfx::configuration::load(archive_path.parent_path())};
   if(model_selected) preferences.model = model;
   if(music_override) graphics.audio.engine = *music_override;
@@ -477,7 +492,6 @@ auto main(int const argc, char const *const argv[])->int try {
     .grid{override_grid},
     .cell{override_cell ? std::optional<vec2<unsigned int>>{std::in_place, *override_cell} : std::nullopt},
     .screenshot{screenshot},
-    .joystick{joystick},
     .scale{scale},
     .scene_radius{scene_radius},
     .frame_limit{frame_limit},

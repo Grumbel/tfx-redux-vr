@@ -136,6 +136,7 @@ graphics_settings parse_graphics(std::string_view text) {
         (key == "SOUND_VOLUME" ? result.audio.sound_volume : result.audio.music_volume) = static_cast<int>(level);
       }
       if(key == "FLIGHT_CONTROL") result.flight_control = parse_flight_control(lower(value));
+      if(key == "JOYSTICK_DEVICE") result.joystick_device = value;
       if(key == "ESCAPE_KEY") {
         auto const binding{lower(value)};
         if(binding != "menu" && binding != "eject") throw std::invalid_argument{"ESCAPE_KEY must be MENU or EJECT."};
@@ -182,6 +183,7 @@ void save_graphics(std::filesystem::path const &directory, graphics_settings con
   text << "SOUND_VOLUME=" << settings.audio.sound_volume << '\n';
   text << "MUSIC_VOLUME=" << settings.audio.music_volume << '\n';
   if(settings.flight_control) text << "FLIGHT_CONTROL=" << control_names.at(static_cast<size_t>(*settings.flight_control)) << '\n';
+  if(!settings.joystick_device.empty()) text << "JOYSTICK_DEVICE=" << settings.joystick_device << '\n';
   text << "ESCAPE_KEY=" << (settings.escape_ejects ? "EJECT" : "MENU") << '\n';
   if(settings.audio.cd_music) text << "CD_MUSIC=" << (*settings.audio.cd_music ? "ON" : "OFF") << '\n';
   text << "AIRSPEED_THRUST=" << (settings.airspeed_thrust ? "ON" : "OFF") << '\n';

@@ -60,7 +60,7 @@
 #include "flight/fuel_gauge.h"
 #include "flight/gear_controls.h"
 #include "flight/ground_service.h"
-#include "flight/joystick.h"
+#include "platform/joysticks.h"
 #include "flight/keyboard.h"
 #include "flight/mouse_input.h"
 #include "flight/player_dispatch.h"
@@ -2786,31 +2786,29 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   // Wayland maps the window after its first buffer: present before waiting for focus.
   window.present_frame(display_frame, *frame_colours);
   auto *const host{window.get()};
-  std::optional<int> joystick;
+  std::string active_stick;
   tfx::flight::joystick_buttons stick_buttons;
   auto const poll_stick{[&]()->uint8_t {
     if(preferences.control != tfx::flight::control_source::joystick || arcade_mode) return 0;
-    if(!joystick || !glfwJoystickPresent(*joystick)) {
-      joystick.reset();
-      for(int device{options.joystick ? static_cast<int>(*options.joystick) : GLFW_JOYSTICK_1}; device <= (options.joystick ? static_cast<int>(*options.joystick) : GLFW_JOYSTICK_LAST); ++device) {
-        int count{0};
-        if(glfwJoystickPresent(device) && glfwGetJoystickAxes(device, &count) && count >= 2) {
-          joystick = device;
-          break;
-        }
-      }
-    }
-    if(!joystick) {
+    auto const *device{tfx::flight::select_joystick(connected_joysticks(),
+      options.graphics ? std::string_view{options.graphics->joystick_device} : std::string_view{},
+      options.graphics ? options.graphics->joystick_slot_override : std::nullopt)};
+    int count{0};
+    auto const *axes{device ? glfwGetJoystickAxes(device->slot, &count) : nullptr};
+    if(!axes || count < 2) {
+      active_stick.clear();
+      stick_buttons = {};
       simple_controls.source = tfx::flight::control_source::keyboard;
       simple_controls.joystick = {0, 0};
       return 0;
     }
+    if(active_stick != device->id) {
+      active_stick = device->id;
+      stick_buttons = {};
+    }
     simple_controls.source = tfx::flight::control_source::joystick;
-    int count{0};
-    auto const *axes{glfwGetJoystickAxes(*joystick, &count)};
-    if(!axes || count < 2) return 0;
     simple_controls.joystick = tfx::flight::joystick_axes({axes[0], axes[1]}, preferences.joystick_scale);
-    auto const *buttons{glfwGetJoystickButtons(*joystick, &count)};
+    auto const *buttons{glfwGetJoystickButtons(device->slot, &count)};
     uint8_t mask{0};
     for(int index{0}; buttons && index != std::min(count, 4); ++index) {
       if(buttons[index] == GLFW_PRESS) mask |= static_cast<uint8_t>(1u << index);
