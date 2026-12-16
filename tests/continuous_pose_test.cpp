@@ -97,6 +97,22 @@ int main() {
   namespace math = tfx::math;
   namespace models = tfx::models;
   namespace render = tfx::render;
+  {
+    std::array<vec3<int32_t>, 3> const route{{{100, 0, 300}, {300, 0, 100}, {100, 0, 100}}};
+    vec3<int32_t> const player{100, -500, 100};
+    auto const north{cockpit::waypoint_bearing(route, 1, player)};
+    auto const east{cockpit::waypoint_bearing(route, 2, player)};
+    double constexpr degree{std::numbers::pi / 180};
+    require(north && *north == 0 && east && std::abs(*east - 90 * degree) < 1e-10, "HUD bearing did not follow the selected route waypoint");
+    require(!cockpit::waypoint_bearing({}, 1, player) && !cockpit::waypoint_bearing(route, 0, player)
+      && !cockpit::waypoint_bearing(route, 4, player) && !cockpit::waypoint_bearing(route, 3, player), "missing or directly overhead waypoint produced a bearing");
+    auto const across_north{cockpit::waypoint_chevron(2 * degree, 358 * degree)};
+    auto const back_across_north{cockpit::waypoint_chevron(358 * degree, 2 * degree)};
+    require(std::abs(across_north[1].x - 162) < 1e-10 && std::abs(back_across_north[1].x - 158) < 1e-10 && across_north[1].y < across_north[0].y, "waypoint chevron crossed the north seam or missed its tape tick");
+    auto const right{cockpit::waypoint_chevron(*east, *north)};
+    auto const left{cockpit::waypoint_chevron(*north, *east)};
+    require(right[1].x == 199 && right[0].x < right[1].x && left[1].x == 128 && left[0].x > left[1].x, "off-scale chevrons must point towards the waypoint");
+  }
   check_chase_pan(cockpit::view_key::virtual_cockpit, cockpit::view_mode::virtual_cockpit);
   check_chase_pan(cockpit::view_key::left, cockpit::view_mode::look_left);
   check_chase_pan(cockpit::view_key::right, cockpit::view_mode::look_right);

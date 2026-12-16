@@ -9,7 +9,7 @@
 
 namespace tfx::configuration {
 namespace {
-std::array<std::string_view, 6> constexpr names{"RESOLUTION", "WINDOW_SCALE", "FOV", "DRAW_DISTANCE", "LOD_SCALE", "MAX_AIRCRAFT_DOT_SIZE"};
+std::array<std::string_view, 7> constexpr names{"RESOLUTION", "WINDOW_SCALE", "FOV", "DRAW_DISTANCE", "LOD_SCALE", "MAX_AIRCRAFT_DOT_SIZE", "WAYPOINT_CHEVRON"};
 // Indexed by the original CONTROL device numbers.
 std::array<std::string_view, 3> constexpr control_names{"keyboard", "joystick", "mouse"};
 std::string_view trim(std::string_view text) {
@@ -99,6 +99,14 @@ void set_graphics_value(graphics_settings &settings, graphics_field const field,
     next.video.max_aircraft_dot_size = parsed;
     break;
   }
+  case graphics_field::waypoint_chevron:
+    {
+    auto const parsed{lower(value)};
+    if(parsed == "on" || parsed == "1") next.video.waypoint_chevron = true;
+    else if(parsed == "off" || parsed == "0") next.video.waypoint_chevron = false;
+    else throw std::invalid_argument{"Waypoint chevron must be ON or OFF."};
+    break;
+  }
   }
   settings = next;
 }
@@ -116,6 +124,8 @@ std::string graphics_value(graphics_settings const &settings, graphics_field con
     return std::format("{:.6g}", settings.video.lod_scale);
   case graphics_field::max_aircraft_dot_size:
     return std::to_string(settings.video.max_aircraft_dot_size);
+  case graphics_field::waypoint_chevron:
+    return settings.video.waypoint_chevron ? "ON" : "OFF";
   }
   throw std::invalid_argument{"Unknown graphics option."};
 }

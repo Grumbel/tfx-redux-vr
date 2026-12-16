@@ -20,7 +20,7 @@ Redux prepares the game files on first launch, then opens pilot enrolment. You c
 - **A fully working virtual cockpit.** Live radar, maps, weapon displays, radio messages and warning lights replace the original static instruments.
 - **Finer aircraft, camera and HUD movement.** Rotations and bearings use more precise angles, making slow turns and the pitch ladder smoother at high resolutions.
 - **Mouse look inside the cockpit.** With keyboard or joystick flight controls, look freely around the canopy, down at the instruments or over your shoulder. Click either mouse button to look straight ahead.
-- **A sharp, glowing HUD.** Smooth lines and lettering stay clear at high resolutions. In the virtual cockpit, the display sits on the HUD glass as you look around.
+- **A sharp, glowing HUD.** Smooth lines and lettering stay clear at high resolutions. In the virtual cockpit, the display sits on the HUD glass as you look around. An optional chevron on the compass shows the active waypoint.
 - **Optional FLIR HUD.** Press **Alt+F** to toggle the infrared tint on the HUD glass in the fixed or virtual cockpit, day or night. Each flight starts with clear glass.
 - **Free external cameras.** Orbit aircraft, missiles and targets with the mouse and move closer or farther away with the wheel. The laser designator also supports mouse aiming and wheel zoom.
 - **Easier weapon loading.** Inspect and rotate a full-resolution aircraft. Point the aircraft cursor’s nose at menu buttons and click near a highlighted pylon to fit a store. Leaving the arming screen no longer launches you straight into a mission by accident.

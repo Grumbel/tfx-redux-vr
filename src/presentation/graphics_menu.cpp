@@ -6,8 +6,8 @@
 namespace tfx::presentation {
 namespace {
 using configuration::graphics_field;
-std::array<std::string_view, 6> constexpr labels{"RENDER SIZE", "WINDOW SCALE", "HORIZONTAL FOV", "DRAW DISTANCE", "LOD SCALE", "MAX AIRCRAFT DOT"};
-std::array<std::string_view, labels.size()> constexpr hints{"AUTO FOLLOWS THE WINDOW PIXELS", "FIT / 0 FITS THE DESKTOP", "HORIZONTAL ANGLE: 10 TO 170 DEGREES", "RADIUS IN CELLS; 0 / INFINITE = WHOLE MAP", "0 = FULL DETAIL; 1 = ORIGINAL CUTOFFS", "MAXIMUM DIAMETER IN PIXELS"};
+std::array<std::string_view, 7> constexpr labels{"RENDER SIZE", "WINDOW SCALE", "HORIZONTAL FOV", "DRAW DISTANCE", "LOD SCALE", "MAX AIRCRAFT DOT", "WAYPOINT CHEVRON"};
+std::array<std::string_view, labels.size()> constexpr hints{"AUTO FOLLOWS THE WINDOW PIXELS", "FIT / 0 FITS THE DESKTOP", "HORIZONTAL ANGLE: 10 TO 170 DEGREES", "RADIUS IN CELLS; 0 / INFINITE = WHOLE MAP", "0 = FULL DETAIL; 1 = ORIGINAL CUTOFFS", "MAXIMUM DIAMETER IN PIXELS", "MARK THE ACTIVE WAYPOINT ON THE HUD COMPASS"};
 dialogue_widget field_widget(unsigned int row) {
   return {
     .position{16, static_cast<uint8_t>(3 + row * 2)},
@@ -125,6 +125,8 @@ void graphics_menu::adjust(int direction) {
   } else if(field == graphics_field::max_aircraft_dot_size) {
     auto const next{static_cast<int64_t>(pending.video.max_aircraft_dot_size) + direction};
     pending.video.max_aircraft_dot_size = static_cast<unsigned int>(std::clamp<int64_t>(next, 1, std::numeric_limits<unsigned int>::max()));
+  } else if(field == graphics_field::waypoint_chevron) {
+    pending.video.waypoint_chevron = direction > 0;
   }
 }
 void graphics_menu::press(graphics_key key, bool shift) {
@@ -203,7 +205,10 @@ void graphics_menu::click(vec2<int16_t> const &point) {
   }
   for(unsigned int row{0}; row < labels.size(); ++row) {
     if(dialogue_contains(form, field_widget(row), point)) {
-      edit(row);
+      if(static_cast<graphics_field>(row) == graphics_field::waypoint_chevron) {
+        selected = row;
+        pending.video.waypoint_chevron = !pending.video.waypoint_chevron;
+      } else edit(row);
       return;
     }
     for(bool right : {false, true}) {
@@ -231,7 +236,7 @@ void graphics_menu::draw(render::framebuffer &image) const {
     for(bool right : {false, true}) draw_dialogue_widget(image, font, form, arrow_widget(row, right));
   }
   auto const hint{error.empty() ? hints[selected] : std::string_view{error}};
-  font.draw(image, {160 - font.measure(hint) / 2, 152}, hint, dialogue_palette_base + 15);
+  font.draw(image, {160 - font.measure(hint) / 2, 183}, hint, dialogue_palette_base + 15);
   for(auto const &button : actions) draw_dialogue_widget(image, font, form, button);
 }
 } // namespace tfx::presentation

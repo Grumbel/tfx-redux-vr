@@ -14,6 +14,7 @@ struct attitude_display_state {
   double focal_distance{render::projection_focal_length(render::aperture::normal)};
   std::optional<vec3d> display_angles;
   std::optional<vec2d> display_projection_angles;
+  std::optional<double> waypoint_bearing{};                                    // Clockwise from map north, in radians.
 };
 class attitude_display {
 private:

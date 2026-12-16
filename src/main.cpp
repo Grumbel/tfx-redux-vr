@@ -69,6 +69,7 @@ auto main(int const argc, char const *const argv[])->int try {
     {"resolution", graphics_field::resolution}, {"scale", graphics_field::window_scale},
     {"fov", graphics_field::field_of_view}, {"draw-distance", graphics_field::draw_distance},
     {"lod-scale", graphics_field::lod_scale}, {"max-aircraft-dot-size", graphics_field::max_aircraft_dot_size},
+    {"waypoint-chevron", graphics_field::waypoint_chevron},
   };
   std::vector<std::pair<graphics_field, std::string>> graphics_overrides;
   unsigned int scene_radius{6};
@@ -122,6 +123,7 @@ auto main(int const argc, char const *const argv[])->int try {
     ("fov", boost::program_options::value<std::string>()->value_name("DEGREES"), "Horizontal field of view, 10..170 (original/default: 64.01)")
     ("draw-distance", boost::program_options::value<std::string>()->value_name("N"), "Terrain radius in cells (default: 16; original: 8); 0/infinite draws the whole map")
     ("lod-scale", boost::program_options::value<std::string>()->value_name("N"), "Visual LOD distance multiplier; default 0.1; 0 disables mesh cutoffs, 1 is original")
+    ("waypoint-chevron", boost::program_options::value<std::string>()->value_name("on|off"), "Show the active waypoint on the HUD compass (default: on)")
     ("max-aircraft-dot-size", boost::program_options::value<std::string>()->value_name("PIXELS"), "Maximum diameter of distant aircraft dots in render pixels (default 5)")
     ("scale", boost::program_options::value<std::string>()->value_name("N"), "Initial window scale (320x200 or --resolution); 0 fits desktop")
     ("fullscreen", "Start fullscreen; Alt+Enter toggles at any time");

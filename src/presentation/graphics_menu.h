@@ -24,7 +24,7 @@ enum class graphics_key {
 class graphics_menu {
   widget_font const &font;
   configuration::graphics_settings pending;
-  dialogue_form form{};
+  dialogue_form form{.size{38, 21}};
   unsigned int selected{0};
   bool editing{false};
   bool replace_text{false};

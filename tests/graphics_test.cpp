@@ -31,7 +31,8 @@ int main() try {
     {graphics_field::draw_distance, "-1"}, {graphics_field::draw_distance, "10001"},
     {graphics_field::lod_scale, "-0.1"}, {graphics_field::lod_scale, "inf"}, {graphics_field::window_scale, "17"},
     {graphics_field::max_aircraft_dot_size, "0"}, {graphics_field::max_aircraft_dot_size, "2.5"},
-    {graphics_field::max_aircraft_dot_size, "-1"}, {graphics_field::max_aircraft_dot_size, "4294967296"}}) {
+    {graphics_field::max_aircraft_dot_size, "-1"}, {graphics_field::max_aircraft_dot_size, "4294967296"},
+    {graphics_field::waypoint_chevron, "sideways"}}) {
     bool refused{false};
     try {
       set_graphics_value(state, field, text);
@@ -46,6 +47,9 @@ int main() try {
   require(state.video.max_aircraft_dot_size == 5 && unchanged.video.max_aircraft_dot_size == 5, "new and existing installs must default to a five-pixel aircraft dot cap");
   state.video.max_aircraft_dot_size = parse_graphics("MAX_AIRCRAFT_DOT_SIZE=7\n").video.max_aircraft_dot_size;
   require(state.video.max_aircraft_dot_size == 7, "saved aircraft dot cap was ignored");
+  require(state.video.waypoint_chevron && unchanged.video.waypoint_chevron, "waypoint chevron must default on for existing and new installations");
+  state.video.waypoint_chevron = parse_graphics("WAYPOINT_CHEVRON=off\r\n").video.waypoint_chevron;
+  require(!state.video.waypoint_chevron, "saved waypoint chevron setting was ignored");
   require(!state.flight_control, "old Redux preferences overrode the installation's controller");
   require(!state.escape_ejects && !unchanged.escape_ejects, "Escape must open the menu on existing and new installations");
   state.escape_ejects = parse_graphics("ESCAPE_KEY=eject\r\n").escape_ejects;
@@ -78,6 +82,8 @@ int main() try {
   edit(apply, 0, "AUTO");
   edit(apply, 1, "FIT");
   edit(apply, 5, "3");
+  apply.click({180, 156});
+  require(apply.value().video.waypoint_chevron && !state.video.waypoint_chevron, "clicking the waypoint toggle changed the live setting before Apply");
   apply.click({260, 172});
   require(apply.value().video.max_aircraft_dot_size == 3 && state.video.max_aircraft_dot_size == 7, "editing the aircraft dot cap did not preserve the pending choice");
   require(apply.result() == graphics_action::apply && apply.value().video.field_of_view == 105.5 && apply.value().video.automatic_resolution && apply.value().window_scale == 0 && apply.window_resize_requested(), "arbitrary values/auto/fit did not apply");
@@ -92,6 +98,7 @@ int main() try {
   defaults.click({70, 172});
   defaults.click({260, 172});
   auto const &fresh{defaults.value()};
+  require(fresh.video.waypoint_chevron, "Defaults did not restore the waypoint chevron");
   require(fresh.video.max_aircraft_dot_size == 5, "Defaults did not restore the aircraft dot cap");
   require(fresh.video.automatic_resolution && fresh.video.draw_distance == 16 && fresh.video.lod_scale == .1 && fresh.video.field_of_view == graphics_settings{}.video.field_of_view && fresh.window_scale == 0, "Defaults did not restore all graphics choices");
   require(fresh.audio.engine == state.audio.engine && fresh.audio.cd_music == state.audio.cd_music, "graphics Defaults changed audio choices");
@@ -129,6 +136,7 @@ int main() try {
   state.video.field_of_view = graphics_settings{}.video.field_of_view;
   save_graphics(root, state);
   auto loaded{load_graphics(root)};
+  require(!loaded.video.waypoint_chevron, "the waypoint chevron came back on after restarting");
   require(loaded.video.max_aircraft_dot_size == 7, "aircraft dot cap did not survive a restart");
   require(loaded.video.field_of_view == state.video.field_of_view && loaded.video.resolution == state.video.resolution && loaded.window_scale == state.window_scale && loaded.video.draw_distance == 0, "saved choices lost precision or values");
   require(loaded.audio.engine == state.audio.engine && loaded.audio.cd_music == true, "graphics save lost independent CD/synth choices");

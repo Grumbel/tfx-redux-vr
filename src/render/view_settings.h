@@ -15,6 +15,7 @@ struct view_settings {
   unsigned int draw_distance{16};                                              // Terrain cells; zero draws the complete map.
   double lod_scale{.1};                                                        // Zero holds the most detailed visual representation.
   unsigned int max_aircraft_dot_size{default_max_aircraft_dot_size};
+  bool waypoint_chevron{true};
 };
 
 struct interface_layout {

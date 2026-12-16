@@ -18,7 +18,8 @@ enum class graphics_field {
   field_of_view,
   draw_distance,
   lod_scale,
-  max_aircraft_dot_size
+  max_aircraft_dot_size,
+  waypoint_chevron
 };
 struct graphics_settings {
   render::view_settings video{};

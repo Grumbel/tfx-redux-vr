@@ -99,7 +99,7 @@ else()
 endif()
 
 if(help MATCHES "--resolution")
-  foreach(option list-joysticks replay resolution fov draw-distance lod-scale max-aircraft-dot-size enable-airspeed-thrust disable-airspeed-thrust)
+  foreach(option list-joysticks replay resolution fov draw-distance lod-scale max-aircraft-dot-size waypoint-chevron enable-airspeed-thrust disable-airspeed-thrust)
     if(NOT help MATCHES "--${option}")
       message(FATAL_ERROR "Redux --${option} is missing from help")
     endif()
@@ -107,7 +107,8 @@ if(help MATCHES "--resolution")
   check_cli(failure "TFX needs the original game files" --data-dir "${missing_install}"
     --enable-airspeed-thrust --disable-airspeed-thrust --enable-airspeed-thrust
     --resolution=913x617 --resolution auto --scale=2 --fov 90
-    --draw-distance=infinite --lod-scale=0.1 --max-aircraft-dot-size=3 --replay "${missing_install}/video.rec")
+    --waypoint-chevron=off --waypoint-chevron=on --draw-distance=infinite --lod-scale=0.1 --max-aircraft-dot-size=3 --replay "${missing_install}/video.rec")
+  check_cli(failure "Waypoint chevron must be ON or OFF" --waypoint-chevron=maybe)
   check_cli(failure "at least 1 pixel" --max-aircraft-dot-size=0)
   check_cli(failure "argument" --disable-airspeed-thrust=true --help)
   if(help MATCHES "--inspect")

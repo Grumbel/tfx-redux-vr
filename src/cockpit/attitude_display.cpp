@@ -39,14 +39,31 @@ vec2<int> attitude_display::draw_heading(render::software_renderer &renderer, at
   // deliberately uses 183 units per degree and complements -heading.
   unsigned int const degrees{static_cast<uint16_t>(state.angles.y - 1) / 183u};
   int const displacement{degrees <= 180 ? -static_cast<int>(degrees / 2) : 180 - static_cast<int>(degrees / 2)};
-  vec2<int> const low{std::max(0, word(128 + state.offset.x)), std::max(0, word(1 + state.offset.y))};
-  vec2<int> const high{std::min(319, word(200 + state.offset.x)), std::min(199, word(86 + state.offset.y))};
+  vec2<int> const low{std::max(0, word(heading_tape_left + state.offset.x)), std::max(0, word(1 + state.offset.y))};
+  vec2<int> const high{std::min(319, word(heading_tape_right + state.offset.x)), std::min(199, word(86 + state.offset.y))};
   renderer.clipping = render::raster_clip::viewport(low, high);
-  if(renderer.output.hud_capture) {
-    double degrees{state.display_angles ? state.display_angles->y * 180 / std::numbers::pi : render::angle_radians(state.angles.y) * 180 / std::numbers::pi};
-    renderer.output.hud_capture->sprite(heading_strip, {160 - degrees / 2 + state.offset.x, 6.0 + state.offset.y}, renderer.clipping);
+  auto *const optical{renderer.output.hud_capture};
+  double const tape_heading{optical ? (state.display_angles ? state.display_angles->y : render::angle_radians(state.angles.y))
+                                    : -displacement / heading_pixels_per_radian};
+  if(optical) {
+    optical->sprite(heading_strip, {heading_tape_centre - tape_heading * heading_pixels_per_radian + state.offset.x, 6.0 + state.offset.y}, renderer.clipping);
   } else {
-    render::draw_sprite(renderer.output, heading_strip, {static_cast<uint16_t>(160 + displacement + state.offset.x), static_cast<uint16_t>(6 + state.offset.y)}, coverage, renderer.clipping);
+    render::draw_sprite(renderer.output, heading_strip, {static_cast<uint16_t>(heading_tape_centre + displacement + state.offset.x), static_cast<uint16_t>(6 + state.offset.y)}, coverage, renderer.clipping);
+  }
+  if(state.waypoint_bearing) {
+    auto const chevron{waypoint_chevron(*state.waypoint_bearing, tape_heading)};
+    for(size_t i{1}; i < chevron.size(); ++i) {
+      vec2d const from{chevron[i - 1] + vec2d{state.offset}};
+      vec2d const to{chevron[i] + vec2d{state.offset}};
+      if(optical) {
+        optical->line(from, to, low, high);
+      } else {
+        vec2<int> const a{static_cast<int>(std::lround(from.x)), static_cast<int>(from.y)};
+        vec2<int> const b{static_cast<int>(std::lround(to.x)), static_cast<int>(to.y)};
+        presentation::draw_clipped_line(renderer.output, vec2<int>{a}, vec2<int>{b}, low, high, 6);
+        if(coverage) presentation::draw_clipped_line(*coverage, vec2<int>{a}, vec2<int>{b}, low, high, 255);
+      }
+    }
   }
   return {std::min(319, word(214 + state.offset.x)), std::min(199, word(77 + state.offset.y))};
 }

@@ -34,6 +34,7 @@
 #include "actors/visibility.h"
 #include "audio/radar_voice.h"
 #include "capture_scene.h"
+#include "cockpit/attitude_projection.h"
 #include "cockpit/designator.h"
 #include "cockpit/designator_mouse.h"
 #include "cockpit/external_display.h"
@@ -2201,6 +2202,8 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
         .focal_distance{view.point_focal_distance.value_or(view.focal_distance)},
         .display_angles{vec3d{display_attitude}},
         .display_projection_angles{vec2d{-display_attitude.x, -display_attitude.z}},
+        .waypoint_bearing{video.waypoint_chevron ? tfx::cockpit::waypoint_bearing(actor_program.player_route,
+          physical_player.autopilot.navigation.route_index, player.integer_position) : std::nullopt},
       },
       .flight{
         .height{player.position.y},
