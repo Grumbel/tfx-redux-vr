@@ -141,17 +141,7 @@ jobs:
 
       - name: Install macOS dependencies
         if: runner.os == 'macOS'
-        run: |
-          brew install gcc@16 ccache ninja
-          gcc_prefix="$(brew --prefix gcc@16)"
-          gcc_cxx=("$gcc_prefix"/bin/g++-[0-9]*)
-          gcc_version="${gcc_cxx[0]##*g++-}"
-          echo "CC=$gcc_prefix/bin/gcc-$gcc_version" >> "$GITHUB_ENV"
-          echo "CXX=${gcc_cxx[0]}" >> "$GITHUB_ENV"
-          # GLFW's Cocoa integration uses Apple's Objective-C compiler.
-          echo "OBJC=$(xcrun --find clang)" >> "$GITHUB_ENV"
-          echo "ARCHFLAGS=-arch $(uname -m)" >> "$GITHUB_ENV"
-          echo MACOSX_DEPLOYMENT_TARGET=15.0 >> "$GITHUB_ENV"
+        run: bash scripts/ci/install-macos-toolchain.sh
 
       - name: Restore compiler cache
         uses: actions/cache@v5
