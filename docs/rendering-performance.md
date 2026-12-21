@@ -62,9 +62,11 @@ At 1920×1080 with a 16-cell radius and LOD scale 0, the same warmed scene
 
 This is about 3.7 times faster for the isolated renderer, without changing its
 software pipeline. The horizon previously normalised a ray and tested palette
-bands at every pixel. Each band's intersection with a scanline is quadratic;
-solving those boundaries once lets us fill spans with the same palette index.
-`redux_view_test` compares every pixel against the independent ray calculation
+bands at every pixel. The renderer now finds the colour boundaries on each
+scanline and fills the spans between them. The ground bands follow distance
+from the camera and can cross a row twice. The sky bands run parallel to the
+horizon, as in the original game, so each edge crosses a row at most once.
+`redux_view_test` checks every pixel against an independent calculation
 across banked, inverted, steep and high-altitude views. The arbitrary near-ground
 colour-253 circle has been removed deliberately. Scaled point lights also change
 the final image, so the earlier whole-image hash is historical.

@@ -16,6 +16,53 @@ int32_t wrap(uint32_t const value) {
   return std::bit_cast<int32_t>(value);
 }
 
+struct sky_band {
+  int16_t height_offset;
+  int16_t depth;
+};
+std::array<sky_band, 10> constexpr sky_bands{{
+  {
+    .height_offset{698},
+    .depth{21998},
+  },
+  {
+    .height_offset{940},
+    .depth{21979},
+  },
+  {
+    .height_offset{1270},
+    .depth{21963},
+  },
+  {
+    .height_offset{1714},
+    .depth{21933},
+  },
+  {
+    .height_offset{2315},
+    .depth{21878},
+  },
+  {
+    .height_offset{3119},
+    .depth{21778},
+  },
+  {
+    .height_offset{4198},
+    .depth{21595},
+  },
+  {
+    .height_offset{5638},
+    .depth{21265},
+  },
+  {
+    .height_offset{7542},
+    .depth{20666},
+  },
+  {
+    .height_offset{10013},
+    .depth{19509},
+  },
+}};
+
 struct horizon_projection {
   vec2<int32_t> horizontal;
   vec2<int32_t> vertical;
@@ -187,52 +234,6 @@ std::vector<horizon_surface> horizon_surfaces(horizon_context const &context) {
   bands.next(bands.project(word(height - 164), 0x55ef));
   bands.paint(sky_near_colour);
   int const sky_height{height + 350};
-  struct sky_band {
-    int16_t height_offset;
-    int16_t depth;
-  };
-  std::array<sky_band, 10> constexpr sky_bands{{
-    {
-      .height_offset{698},
-      .depth{21998},
-    },
-    {
-      .height_offset{940},
-      .depth{21979},
-    },
-    {
-      .height_offset{1270},
-      .depth{21963},
-    },
-    {
-      .height_offset{1714},
-      .depth{21933},
-    },
-    {
-      .height_offset{2315},
-      .depth{21878},
-    },
-    {
-      .height_offset{3119},
-      .depth{21778},
-    },
-    {
-      .height_offset{4198},
-      .depth{21595},
-    },
-    {
-      .height_offset{5638},
-      .depth{21265},
-    },
-    {
-      .height_offset{7542},
-      .depth{20666},
-    },
-    {
-      .height_offset{10013},
-      .depth{19509},
-    },
-  }};
   if(signed_pitch >= -10000) {
     uint8_t colour{sky_near_colour};
     for(auto const &band : sky_bands) {
@@ -301,15 +302,18 @@ void paint_horizon(framebuffer &output, horizon_context const &context) {
 
 void paint_horizon(framebuffer &output, camera const &view, int16_t const ground_phase) {
   double const height{std::max(100.0, -view.position.y / 4)};
-  std::array<vec2d, 10> const sky_bands{{
-    {698, 21998}, {940, 21979}, {1270, 21963}, {1714, 21933}, {2315, 21878},
-    {3119, 21778}, {4198, 21595}, {5638, 21265}, {7542, 20666}, {10013, 19509},
-  }};
-  // Each colour boundary intersects a scanline at at most two points. Solve
-  // those intersections once, then fill constant-colour spans instead of
-  // normalising a world-space ray for every pixel.
+  // The original projects the sky profile along the camera heading and
+  // extends each edge parallel to the horizon. Using radial distance here
+  // would bend the bands towards the corners of the screen.
+  auto const heading{vec3d{view.forward.x, 0, view.forward.z}.normalise_safe_copy()};
+  std::array<double, sky_bands.size()> sky_slopes{};
+  for(size_t i{0}; i < sky_bands.size(); ++i) {
+    auto const &band{sky_bands[i]};
+    sky_slopes[i] = std::max(0.0, (band.height_offset - height - 350) / band.depth);
+  }
   output.pixels.fill(0);
   auto const dx{view.right / view.focal_distance};
+  double const depth_step{dx.dot(heading)};
   int const left{std::max(0, static_cast<int>(view.viewport_minimum.x))};
   int const right{std::min(output.size.x, static_cast<int>(view.viewport_maximum.x) + 1)};
   int const bottom{std::min(output.size.y - 1, static_cast<int>(view.viewport_maximum.y))};
@@ -323,6 +327,7 @@ void paint_horizon(framebuffer &output, camera const &view, int16_t const ground
       if(std::isfinite(x) && x > left && x < right) edges[count++] = std::clamp(static_cast<int>(std::ceil(x - .5)), left, right);
     }};
     if(dx.y != 0) boundary(-row.y / dx.y);
+    // Ground rings can cross a row twice. Each sky edge crosses at most once.
     auto const cone{[&](double const horizontal_weight, double const vertical_weight){
       double const a{horizontal_weight * (dx.x * dx.x + dx.z * dx.z) - vertical_weight * dx.y * dx.y};
       double const b{2 * (horizontal_weight * (row.x * dx.x + row.z * dx.z) - vertical_weight * row.y * dx.y)};
@@ -337,13 +342,20 @@ void paint_horizon(framebuffer &output, camera const &view, int16_t const ground
       boundary(q / a);
       if(q != 0) boundary(c / q);
     }};
-    for(int band{1}; band < 16; ++band) {
-      double const distance{band * 1375.0 - ground_phase};
-      if(distance > 0) cone(height * height, distance * distance);
+    double const first_y{row.y + dx.y * (left + .5)};
+    double const last_y{row.y + dx.y * (right - .5)};
+    if(std::max(first_y, last_y) > 0) {
+      for(int band{1}; band < 16; ++band) {
+        double const distance{band * 1375.0 - ground_phase};
+        if(distance > 0) cone(height * height, distance * distance);
+      }
     }
-    for(auto const &band : sky_bands) {
-      double const slope{(band.x - height - 350) / band.y};
-      if(slope > 0) cone(slope * slope, 1);
+    if(std::min(first_y, last_y) <= 0) {
+      double const depth{row.dot(heading)};
+      for(double const slope : sky_slopes) {
+        double const step{dx.y + slope * depth_step};
+        if(step != 0) boundary(-(row.y + slope * depth) / step);
+      }
     }
     std::sort(edges.begin(), edges.begin() + count);
     for(unsigned int segment{1}; segment < count; ++segment) {
@@ -351,16 +363,15 @@ void paint_horizon(framebuffer &output, camera const &view, int16_t const ground
       int const end{edges[segment]};
       if(begin == end) continue;
       auto const ray{row + dx * ((begin + end) * .5)};
-      double const horizontal{std::hypot(ray.x, ray.z)};
       uint8_t colour{240};
       if(ray.y > 0) {
-        double const distance{height * horizontal / ray.y};
+        double const distance{height * std::hypot(ray.x, ray.z) / ray.y};
         int const band{static_cast<int>(std::min(16.0, (distance + ground_phase) / 1375))};
         colour = static_cast<uint8_t>(224 + std::clamp(band, 0, 15));
       } else {
-        double const slope{-ray.y / std::max(1e-9, horizontal)};
-        for(auto const &band : sky_bands) {
-          if(slope >= (band.x - height - 350) / band.y) ++colour;
+        double const depth{ray.dot(heading)};
+        for(double const slope : sky_slopes) {
+          if(-ray.y >= slope * depth) ++colour;
         }
       }
       std::fill(output.pixels.begin() + y * output.size.x + begin, output.pixels.begin() + y * output.size.x + end, colour);
