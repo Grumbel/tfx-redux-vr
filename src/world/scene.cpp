@@ -3,6 +3,7 @@
 #include <cmath>
 #include <iterator>
 #include <limits>
+#include <mutex>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -28,6 +29,11 @@ scene::scene(environment const &environment, assets &bank, world::environment co
     upper_terrain{upper},
     resources{bank},
     clock{retained_clock ? *retained_clock : local_clock} {
+}
+
+void scene::set_recording_threads(unsigned int const count) {
+  recording_threads = count;
+  workers.reset();
 }
 
 void scene::set_render_paused(bool paused) {
@@ -403,14 +409,26 @@ scene_events scene::draw(render::software_renderer &renderer, render::camera con
     render::model_render_path path;
     uint8_t rotation_scale;
     std::optional<int16_t> aircraft_radius{};
+    std::optional<math::jitter_state> initial_jitter{};
   };
+  // Where a model is painted, so that recorded models can be spread over threads.
+  struct part_painter {
+    render::software_renderer &renderer;
+    std::set<std::string> &warnings;
+    unsigned int &parts_drawn;
+    unsigned int &primitives_drawn;
+    math::jitter_state &jitter;
+  };
+  part_painter const direct{renderer, warnings, parts_drawn, primitives_drawn, jitter_frame->state()};
+  std::mutex texture_lock;                                                     // Pages are decoded on first use.
   std::vector<queued_part> queue;
   render::model_queue native_queue;
   auto const projection{view.projector()};
   bool const native{view.projection == render::projection_mode::original_model};
   if(!native) renderer.begin_points();
   auto const fixed_position{[](vec3d const &position){return vec3<int32_t>{vec3<uint32_t>{vec3<int64_t>{position * 65536}}};}};
-  auto const paint_part{[&](queued_part &item, render::model_render_path const path, part_delivery const delivery = part_delivery::queued){
+  auto const paint_part{[&](part_painter const &target, queued_part &item, render::model_render_path const path, part_delivery const delivery = part_delivery::queued){
+    auto &[renderer, warnings, parts_drawn, primitives_drawn, jitter_state]{target};
     try {
       if(native && delivery == part_delivery::queued) model_parameters = item.parameters;
       if(native) item.camera_origin = render::scale_model_cache(item.camera_origin, item.rotation_scale);
@@ -487,7 +505,7 @@ scene_events scene::draw(render::software_renderer &renderer, render::camera con
       context.initial_state = item.initial_state;
       context.attachments = carried_models;
       context.status = terrain.lighting.status;
-      context.jitter = &jitter_frame->state();
+      context.jitter = &jitter_state;
       // The player's F-117 draws its inner fuselage below two native distance
       // units. The night tracers also test proximity to the camera.
       bool const uses_camera_range{item.name == "f_117a" || std::ranges::contains(night_flak_definitions, item.name)};
@@ -607,7 +625,11 @@ scene_events scene::draw(render::software_renderer &renderer, render::camera con
           ++primitives_drawn;
           continue;
         }
-        auto const texture{primitive.texture ? resources.texture(*primitive.texture) : std::span<uint8_t const>{}};
+        std::span<uint8_t const> texture;
+        if(primitive.texture) {
+          std::scoped_lock const guard{texture_lock};
+          texture = resources.texture(*primitive.texture);
+        }
         auto const overlay{primitive.texture && texture_overlay ? texture_overlay(item.name, *primitive.texture) : render::texture_overlay{}};
         if(primitive.texture && texture.empty()) warnings.insert("unresolved runtime texture: " + item.name);
         uint8_t colour_row{distance_row};
@@ -670,7 +692,7 @@ scene_events scene::draw(render::software_renderer &renderer, render::camera con
       } else {
         queue.push_back(std::move(item));
       }
-      paint_part(queue[slot], path, part_delivery::immediate);
+      paint_part(direct, queue[slot], path, part_delivery::immediate);
       return;
     }
     if(native) {
@@ -694,7 +716,52 @@ scene_events scene::draw(render::software_renderer &renderer, render::camera con
     unsigned int const count{native ? native_queue.size() : static_cast<unsigned int>(queue.size())};
     for(unsigned int draw_index{0}; draw_index != count; ++draw_index) {
       auto &item{queue[native ? static_cast<unsigned int>(order[draw_index]) : draw_index]};
-      paint_part(item, item.path);
+      paint_part(direct, item, item.path);
+    }
+  }};
+  auto const record_queue{[&]{
+    if(!workers) workers = std::make_unique<simulation::worker_pool>(recording_threads);
+    // Several runs per thread even out models of very different sizes.
+    unsigned int constexpr runs_per_thread{6};
+    auto const count{static_cast<unsigned int>(queue.size())};
+    unsigned int const runs{workers->participants() == 1 ? std::min(count, 1u) : std::min(count, workers->participants() * runs_per_thread)};
+    while(segments.size() < std::max(runs, 1u)) segments.push_back(std::make_unique<recording_segment>(render::software_renderer{renderer.resources()}));
+    auto const prepare{[&](recording_segment &segment){
+      segment.list.begin();
+      segment.warnings.clear();
+      segment.parts = 0;
+      segment.primitives = 0;
+      segment.renderer.output.size = vec2<int>{renderer.output.size};          // Recording never touches its pixels.
+      segment.renderer.clipping = renderer.clipping;
+      segment.renderer.recording = &segment.list;
+      segment.renderer.recording_view = renderer.recording_view;
+      segment.renderer.begin_points();
+    }};
+    // Models with random vertices share one sequence. Replay just those in
+    // paint order first, to learn where in the sequence each one starts.
+    prepare(*segments.front());
+    for(auto &item : queue) {
+      bool const random{item.shape->has_jitter || (item.shape->has_attachments && std::ranges::any_of(carried_models, [](auto const *model){return model && model->has_jitter;}))};
+      if(!random) continue;
+      item.initial_jitter = jitter_frame->state();
+      auto &scratch{*segments.front()};
+      paint_part({scratch.renderer, scratch.warnings, scratch.parts, scratch.primitives, jitter_frame->state()}, item, item.path);
+    }
+    workers->run(runs, [&](unsigned int const run){
+      auto &segment{*segments[run]};
+      prepare(segment);
+      for(unsigned int index{count * run / runs}; index != count * (run + 1) / runs; ++index) {
+        auto &item{queue[index]};
+        auto state{item.initial_jitter.value_or(math::jitter_state{})};
+        paint_part({segment.renderer, segment.warnings, segment.parts, segment.primitives, state}, item, item.path);
+      }
+    });
+    for(unsigned int run{0}; run != runs; ++run) {
+      auto &segment{*segments[run]};
+      renderer.append_recording(segment.renderer);
+      warnings.insert(segment.warnings.begin(), segment.warnings.end());
+      parts_drawn += segment.parts;
+      primitives_drawn += segment.primitives;
     }
   }};
   parts_drawn = primitives_drawn = 0;
@@ -943,7 +1010,12 @@ scene_events scene::draw(render::software_renderer &renderer, render::camera con
       capture->model_names.push_back(item.name);
     }
   }
-  flush_queue();
+  if(renderer.recording && !native) {
+    std::stable_sort(queue.begin(), queue.end(), [](auto const &a, auto const &b){return a.sort_key > b.sort_key;});
+    record_queue();
+  } else {
+    flush_queue();
+  }
   if(!native) renderer.finish_points();
   return events;
 }

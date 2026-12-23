@@ -28,10 +28,71 @@ void draw_list::begin() {
   pages.clear();
   remaps.clear();
   overlays.clear();
-  overlay_keys.clear();
+  live_panels.clear();
   page_index.clear();
   remap_index.clear();
   unsupported = 0;
+}
+
+unsigned int draw_list::page(std::span<uint8_t const> const texture) {
+  auto const [entry, added]{page_index.try_emplace(texture.data(), static_cast<unsigned int>(pages.size()))};
+  if(added) pages.push_back(texture);
+  return entry->second;
+}
+unsigned int draw_list::remap_row(colour_map const *const remap) {
+  auto const [entry, added]{remap_index.try_emplace(remap, static_cast<unsigned int>(remaps.size()))};
+  if(added) remaps.push_back(remap);
+  return entry->second;
+}
+unsigned int draw_list::panel(texture_overlay const &overlay) {
+  auto const found{std::ranges::find_if(live_panels, [&](auto const &other){
+    return other.texels.data() == overlay.texels.data() && other.patches.data() == overlay.patches.data() && other.source.data() == overlay.source.data();
+  })};
+  auto const index{static_cast<unsigned int>(found - live_panels.begin())};
+  if(found == live_panels.end()) live_panels.push_back(overlay);
+  return index;
+}
+
+void draw_list::append(draw_list const &other) {
+  auto const first{static_cast<uint32_t>(vertices.size())};
+  std::vector<uint32_t> page_map;
+  std::vector<uint32_t> remap_map;
+  std::vector<uint32_t> panel_map;
+  for(auto const &texture : other.pages) page_map.push_back(page(texture));
+  for(auto const *remap : other.remaps) remap_map.push_back(remap_row(remap));
+  for(auto const &overlay : other.live_panels) panel_map.push_back(panel(overlay) + 1);
+  vertices.insert(vertices.end(), other.vertices.begin(), other.vertices.end());
+  if(!page_map.empty() || !remap_map.empty()) {
+    for(size_t i{first}; i != vertices.size(); ++i) {
+      auto &vertex{vertices[i]};
+      if(auto const row{vertex.style >> 16}; row != no_remap) vertex.style = (vertex.style & 0xffffu) | remap_map[row] << 16;
+      if((vertex.style >> 12 & 15u) != static_cast<uint32_t>(surface_kind::textured)) continue;
+      auto const overlay{vertex.surface >> 16};
+      vertex.surface = page_map[vertex.surface & 0xffffu] | (overlay ? panel_map[overlay - 1] : 0u) << 16;
+    }
+  }
+  auto const join{[&](std::vector<uint32_t> &target, std::vector<uint32_t> const &source){
+    auto const at{target.size()};
+    target.resize(at + source.size());
+    std::ranges::transform(source, target.begin() + static_cast<std::ptrdiff_t>(at), [&](uint32_t const index){return first + index;});
+  }};
+  join(triangles, other.triangles);
+  join(occluders, other.occluders);
+  join(points, other.points);
+  unsupported += other.unsupported;
+}
+
+void draw_list::finish() {
+  overlays.clear();
+  for(auto const &overlay : live_panels) {
+    auto &target{overlays.emplace_back(static_cast<size_t>(page_size.x * page_size.y * overlay_scale * overlay_scale))};
+    for(int y{0}; y != page_size.y * overlay_scale; ++y) {
+      for(int x{0}; x != page_size.x * overlay_scale; ++x) {
+        auto const at{static_cast<unsigned int>(y / overlay_scale * page_size.x + x / overlay_scale)};
+        target[static_cast<size_t>(y * page_size.x * overlay_scale + x)] = overlay.sample(at, (x + .5) / overlay_scale, (y + .5) / overlay_scale);
+      }
+    }
+  }
 }
 
 void draw_list::vertex(models::model_vertex const &source, double const near_distance, vec2f const &uv, float const shade, uint32_t const packed, uint32_t const surface) {
@@ -142,36 +203,11 @@ void draw_list::polygon(models::primitive const &source, std::span<models::model
   }
   bool const textured{!texture.empty()};
   bool const shaded{!textured && std::ranges::all_of(camera_vertices, [](auto const &v){return v.shade >= 0;})};
-  unsigned int row{no_remap};
-  if(remap && (textured || shaded)) {
-    auto const [entry, added]{remap_index.try_emplace(remap, static_cast<unsigned int>(remaps.size()))};
-    if(added) remaps.push_back(remap);
-    row = entry->second;
-  }
+  auto const row{remap && (textured || shaded) ? remap_row(remap) : no_remap};
   uint32_t surface{0};
   if(textured) {
-    auto const [entry, added]{page_index.try_emplace(texture.data(), static_cast<unsigned int>(pages.size()))};
-    if(added) pages.push_back(texture);
-    surface = entry->second;
-    if(!overlay.empty()) {
-      overlay_key const key{
-        .texels{overlay.texels.data()},
-        .patches{overlay.patches.data()},
-        .source{overlay.source.data()},
-      };
-      auto const found{std::ranges::find(overlay_keys, key)};
-      surface |= static_cast<uint32_t>(found - overlay_keys.begin() + 1) << 16;
-      if(found == overlay_keys.end()) {
-        overlay_keys.push_back(key);
-        auto &target{overlays.emplace_back(static_cast<size_t>(page_size.x * page_size.y * overlay_scale * overlay_scale))};
-        for(int y{0}; y != page_size.y * overlay_scale; ++y) {
-          for(int x{0}; x != page_size.x * overlay_scale; ++x) {
-            auto const at{static_cast<unsigned int>(y / overlay_scale * page_size.x + x / overlay_scale)};
-            target[static_cast<size_t>(y * page_size.x * overlay_scale + x)] = overlay.sample(at, (x + .5) / overlay_scale, (y + .5) / overlay_scale);
-          }
-        }
-      }
-    }
+    surface = page(texture);
+    if(!overlay.empty()) surface |= (panel(overlay) + 1) << 16;
   }
   auto const kind{textured ? surface_kind::textured : shaded ? surface_kind::shaded : surface_kind::flat};
   // Sparse and random stipples only apply to flat faces.

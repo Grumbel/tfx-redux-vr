@@ -310,15 +310,21 @@ cmake --build build --target gpu_scene_benchmark -j
 ./build/gpu_scene_benchmark /path/to/TFX 16 30 1920 1080 /tmp/scene
 ```
 
-Measured with a Release build on a Radeon RX 6700, full-detail models, median ms
-on a machine that was also doing other work:
+Recording interprets the model programs and transforms their vertices on the CPU,
+which costs far more than drawing them. The sorted models are split into runs,
+recorded on up to eight threads (two thirds of the logical processors), and joined
+in paint order. Models with random vertices share one sequence, so those are
+replayed first to find where each one starts. The benchmark checks that the joined
+list is identical to a single-threaded recording.
 
-| Scene | Software | Record on CPU | GPU, one view | GPU, two views | Read-back |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 1920×1080, 16 cells | 7.8 | 5.6 | 0.8 | 1.1 | 0.3 |
-| 1920×1080, whole map | 100.8 | 78.0 | 8.6 | 11.9 | 0.3 |
+Measured with a Release build on a Radeon RX 6700 and a 12-thread processor,
+full-detail models, median ms on a machine that was also doing other work:
 
-At 16 cells, 99.99% of pixels are within 16 of 255 levels of the software image.
-Recording dominates: it interprets the model programs and transforms their
-vertices on the CPU. Two views share one recording. These timings exclude the
-cockpit, simulation, audio and presentation.
+| Scene | Software | Record, one thread | Record, eight threads | GPU, one view | GPU, two views | Read-back |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2064×2208, 16 cells | 7.5 | 5.5 | 1.5 | 1.0 | 1.1 | 0.7 |
+| 1920×1080, whole map | 88.1 | 75.2 | 25.6 | 9.7 | 12.8 | 0.5 |
+
+At 16 cells, over 99.9% of pixels are within 16 of 255 levels of the software
+image. Two views share one recording. These timings exclude the cockpit,
+simulation, audio and presentation.

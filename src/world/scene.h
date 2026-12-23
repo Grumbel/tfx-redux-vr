@@ -1,6 +1,7 @@
 #pragma once
 
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <string_view>
@@ -8,7 +9,9 @@
 #include "recording/file.h"
 #include "render/model_jitter.h"
 #include "render/model_queue.h"
+#include "render/draw_list.h"
 #include "render/software_renderer.h"
+#include "simulation/worker_pool.h"
 #include "world/animation.h"
 #include "world/assets.h"
 #include "world/effects.h"
@@ -92,6 +95,17 @@ private:
   };
   std::optional<player_rendering> player_model;
   std::optional<render::camera> installed_camera;
+  // Recorded scenes are split into runs of models, one per job.
+  struct recording_segment {
+    render::software_renderer renderer;
+    render::draw_list list;
+    std::set<std::string> warnings;
+    unsigned int parts{0};
+    unsigned int primitives{0};
+  };
+  std::vector<std::unique_ptr<recording_segment>> segments;
+  std::unique_ptr<simulation::worker_pool> workers;
+  unsigned int recording_threads{0};
   double visual_lod_scale{1};
   std::function<render::texture_overlay(std::string_view, models::texture_binding const&)> texture_overlay;
 
@@ -108,6 +122,8 @@ public:
   void set_visual_lod_scale(double scale) {
     visual_lod_scale = scale;
   }
+  // Threads for recorded scenes; zero suits the computer. The result is the same for any count.
+  void set_recording_threads(unsigned int count);
   void set_render_paused(bool paused);
   void set_effect_sink(std::function<void(effect_record const&)> sink);
   void set_query_reference(vec3<int32_t> const *position);

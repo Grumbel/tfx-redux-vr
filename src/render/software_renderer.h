@@ -54,8 +54,13 @@ public:
   camera const *recording_view{nullptr};
   software_renderer(resources::executable_tables const &tables, uint16_t procedural_seed = 0x4321);
   uint16_t procedural_state() const;
+  resources::executable_tables const &resources() const {
+    return tables;
+  }
   void begin_points();
   void finish_points();
+  // Joins a recording that continues this one, with its deferred points.
+  void append_recording(software_renderer &other);
   void background(camera const &view, uint8_t sky, uint8_t ground);
   unsigned int text_width(std::string_view message) const;
   void text(int x, int y, std::string_view message, uint8_t colour, framebuffer *coverage = nullptr);

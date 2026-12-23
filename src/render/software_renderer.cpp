@@ -235,7 +235,7 @@ void software_renderer::circle(int const x, int const y, unsigned int const radi
 void software_renderer::begin_points() {
   collect_points = true;
   points.clear();
-  point_depth.begin(output.size);
+  if(!recording) point_depth.begin(output.size);
 }
 void software_renderer::finish_points() {
   collect_points = false;
@@ -245,6 +245,12 @@ void software_renderer::finish_points() {
     else if(point_depth.visible(point.ray, point.depth)) point_disc(point.position, point.diameter, point.colour, point.mode);
   }
   points.clear();
+  if(recording) recording->finish();
+}
+void software_renderer::append_recording(software_renderer &other) {
+  recording->append(*other.recording);
+  points.insert(points.end(), other.points.begin(), other.points.end());
+  other.points.clear();
 }
 void software_renderer::point_disc(vec2<int> const &position, int const extent, uint8_t const colour, int const mode) {
   if(extent == 1) {

@@ -3,6 +3,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <memory>
+#include <span>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -85,10 +86,19 @@ int main(int const original_argc, char const *const original_argv[]) try {
   auto const reference{renderer.output};
   renderer.recording = &list;
   renderer.recording_view = &view;
-  auto const record{measure([&]{
+  auto const record_scene{[&]{
     list.begin();
     scene.draw(renderer, view, settings.draw_distance);
-  })};
+  }};
+  scene.set_recording_threads(1);
+  auto const record_alone{measure(record_scene)};
+  auto const alone_vertices{list.vertices};
+  auto const alone_triangles{list.triangles};
+  auto const alone_points{list.points};
+  scene.set_recording_threads(0);
+  auto const record{measure(record_scene)};
+  // Page and remap numbers are assigned in paint order, so the lists match exactly.
+  if(!std::ranges::equal(std::as_bytes(std::span{list.vertices}), std::as_bytes(std::span{alone_vertices})) || list.triangles != alone_triangles || list.points != alone_points) throw std::runtime_error{"threads changed the recorded scene"};
   auto const one_view{measure([&]{
     hardware.upload(list);
     hardware.draw(list, view, 0, settings.resolution);
@@ -118,7 +128,7 @@ int main(int const original_argc, char const *const original_argv[]) try {
   double const total{static_cast<double>(image.pixels.size())};
   std::cout << settings.resolution.x << 'x' << settings.resolution.y << ", radius " << settings.draw_distance << (embedded ? ", OpenGL ES" : ", OpenGL") << ": "
             << scene.primitives_drawn << " primitives, " << list.triangles.size() / 3 << " triangles, " << list.points.size() / 6 << " points, " << list.unsupported << " unsupported\n"
-            << "Median ms: software " << software << " | record " << record << ", GPU one view " << one_view << ", two views " << two_views << ", readback " << readback << '\n'
+            << "Median ms: software " << software << " | record " << record_alone << " on one thread, " << record << " on all" << ", GPU one view " << one_view << ", two views " << two_views << ", readback " << readback << '\n'
             << "Pixels: " << 100 * static_cast<double>(same) / total << "% identical, " << 100 * static_cast<double>(close) / total << "% within 16 levels, mean difference " << error / total << '\n';
   if(arguments.size() == 6) {
     reference.screenshot(arguments[5] + "-software.lbm", colours);

@@ -393,6 +393,8 @@ add_library(tfx_core
   src/missions/rules.h
   src/missions/initialisation.cpp
   src/missions/initialisation.h
+  src/simulation/worker_pool.cpp
+  src/simulation/worker_pool.h
   src/simulation/timing.cpp
   src/simulation/timing.h
   src/simulation/acceleration.h
@@ -487,6 +489,7 @@ add_library(tfx_core
 )
 target_compile_definitions(tfx_core PUBLIC VECTORSTORM_NO_BOOST)
 configure_first_party(tfx_core)
+target_link_libraries(tfx_core PUBLIC Threads::Threads)
 
 target_link_libraries(tfx_audio PUBLIC tfx_core PRIVATE MT32Emu::mt32emu PRIVATE dosbox_opl_core PRIVATE sc55_backend PRIVATE gf1_backend)
 
@@ -596,6 +599,10 @@ if(BUILD_TESTING)
   add_executable(redux_render_benchmark tests/redux_render_benchmark.cpp)
   target_link_libraries(redux_render_benchmark PRIVATE tfx_core)
   configure_first_party(redux_render_benchmark)
+  add_executable(worker_pool_tests tests/worker_pool_test.cpp)
+  target_link_libraries(worker_pool_tests PRIVATE tfx_core)
+  configure_first_party(worker_pool_tests)
+  add_test(NAME simulation.worker_pool COMMAND worker_pool_tests)
   add_executable(draw_list_tests tests/draw_list_test.cpp)
   target_link_libraries(draw_list_tests PRIVATE tfx_core)
   configure_first_party(draw_list_tests)

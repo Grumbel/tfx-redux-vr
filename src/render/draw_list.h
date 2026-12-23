@@ -41,13 +41,10 @@ public:
 private:
   std::unordered_map<uint8_t const *, unsigned int> page_index;
   std::unordered_map<colour_map const *, unsigned int> remap_index;
-  struct overlay_key {
-    void const *texels;
-    void const *patches;
-    void const *source;
-    bool operator==(overlay_key const &) const = default;
-  };
-  std::vector<overlay_key> overlay_keys;                                       // Many cockpit faces share each live panel.
+  std::vector<texture_overlay> live_panels;                                    // Many cockpit faces share each one.
+  unsigned int page(std::span<uint8_t const> texture);
+  unsigned int remap_row(colour_map const *remap);
+  unsigned int panel(texture_overlay const &overlay);
   void vertex(models::model_vertex const &source, double near_distance, vec2f const &uv, float shade, uint32_t style, uint32_t surface);
   void quad(vec3d const &centre, vec3d const &across, vec3d const &along, vec2f const &extent, float shade, uint32_t style, std::vector<uint32_t> &target);
   void triangulate(std::span<models::model_vertex const> polygon, uint32_t first, bool occludes);
@@ -64,6 +61,10 @@ public:
   unsigned int unsupported{0};                                                 // Logical XOR/AND/OR faces, which need the destination.
 
   void begin();
+  // Adds a list that was recorded separately, painted after this one.
+  void append(draw_list const &other);
+  // Resamples the live panels while their borrowed sources are still valid.
+  void finish();
   void polygon(models::primitive const &source, std::span<models::model_vertex const> camera_vertices, camera const &view, uint8_t ink, std::span<uint8_t const> texture, colour_map const *remap, texture_overlay const &overlay);
   void line(vec3d const &a, vec3d const &b, camera const &view, int width, uint8_t ink);
   // Screen-space positions, for marks that were measured after projection.

@@ -170,6 +170,8 @@ shape::shape(std::span<uint8_t const> const source) {
           .operands{},
         };
         for(unsigned int i{0}; i != count; ++i) instruction.operands.push_back(view.be16(at + 2 + i * 2));
+        if(opcode == 83) has_jitter = true;
+        if(opcode == 81) has_attachments = true;
         if(opcode == 2 || opcode == 3 || opcode == 4 || opcode == 26 || opcode == 27 || opcode == 56 || opcode == 62 || opcode == 77 || opcode == 79 || opcode == 50 || opcode == 90 || opcode == 91 || opcode == 113 || opcode == 114 || opcode == 115 || opcode == 47) has_surfaces = true;
         instructions.insert_or_assign(at, std::move(instruction));
         at += 2 + count * 2;
@@ -366,6 +368,7 @@ shape_geometry interpret(shape const &program, shape_context const &context) {
       .source_address{address},
       .attachment_slot{attachment_slot},
     };
+    p.vertices.reserve(indices.size());
     for(size_t i{0}; i != indices.size(); ++i) {
       auto const index{indices[i]};
       if(index >= vertex_slots || !world[index]) {
@@ -385,11 +388,14 @@ shape_geometry interpret(shape const &program, shape_context const &context) {
   }};
   auto const run{[&](auto const &self, shape const &active, unsigned int at, unsigned int const depth)->void {
     if(depth > maximum_depth) throw std::runtime_error{"shape helper nesting exceeds limit"};
+    auto following{active.instructions.end()};
     for(; !result.projection_aborted;) {
       if(++result.steps > maximum_steps) throw std::runtime_error{"shape instruction limit exceeded"};
-      auto const found{active.instructions.find(at)};
+      // Most instructions run straight on to their successor.
+      auto const found{following != active.instructions.end() && following->first == at ? following : active.instructions.find(at)};
       if(found == active.instructions.end()) throw std::runtime_error{"shape branch misses instruction at " + std::to_string(at)};
       auto const &instruction{found->second};
+      following = std::next(found);
       auto const opcode{instruction.opcode};
       std::span<uint16_t const> const a{instruction.operands};
       address = at;

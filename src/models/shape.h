@@ -40,6 +40,8 @@ struct shape {
   int16_t sort_depth_bias;
   int16_t minimum_draw_distance;
   bool has_surfaces{false};
+  bool has_jitter{false};                                                      // Draws from the shared random sequence.
+  bool has_attachments{false};
   shape(std::span<uint8_t const> source);
   shape_detail const *detail_for_distance(int16_t distance) const;
 };
