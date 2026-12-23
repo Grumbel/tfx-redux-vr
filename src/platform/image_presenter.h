@@ -21,6 +21,7 @@ private:
   unsigned int program{0};
   unsigned int vertex_array{0};
   unsigned int texture{0};
+  unsigned int framebuffer{0};
   vec2<int> texture_size{0, 0};
 
 public:
@@ -31,6 +32,8 @@ public:
   void upload(std::span<render::rgba_pixel const> pixels, vec2<int> const &size);
   // The area is measured from the framebuffer's lower left corner; the rest is black.
   void draw(vec2<int> const &framebuffer_size, vec2<int> const &position, vec2<int> const &size) const;
+  // Fills another texture instead of the window.
+  void draw_to(unsigned int target, vec2<int> const &size);
 };
 
 } // namespace tfx::platform

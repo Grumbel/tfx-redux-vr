@@ -26,8 +26,11 @@ struct gl_functions {
   TFX_GL_FUNCTION(AttachShader);
   TFX_GL_FUNCTION(BindBuffer);
   TFX_GL_FUNCTION(BindFramebuffer);
+  TFX_GL_FUNCTION(BindRenderbuffer);
   TFX_GL_FUNCTION(BindTexture);
   TFX_GL_FUNCTION(BindVertexArray);
+  TFX_GL_FUNCTION(BlendFunc);
+  TFX_GL_FUNCTION(BlitFramebuffer);
   TFX_GL_FUNCTION(BufferData);
   TFX_GL_FUNCTION(CheckFramebufferStatus);
   TFX_GL_FUNCTION(Clear);
@@ -40,6 +43,7 @@ struct gl_functions {
   TFX_GL_FUNCTION(DeleteBuffers);
   TFX_GL_FUNCTION(DeleteFramebuffers);
   TFX_GL_FUNCTION(DeleteProgram);
+  TFX_GL_FUNCTION(DeleteRenderbuffers);
   TFX_GL_FUNCTION(DeleteShader);
   TFX_GL_FUNCTION(DeleteTextures);
   TFX_GL_FUNCTION(DeleteVertexArrays);
@@ -51,13 +55,16 @@ struct gl_functions {
   TFX_GL_FUNCTION(Enable);
   TFX_GL_FUNCTION(EnableVertexAttribArray);
   TFX_GL_FUNCTION(Finish);
+  TFX_GL_FUNCTION(FramebufferRenderbuffer);
   TFX_GL_FUNCTION(FramebufferTexture2D);
   TFX_GL_FUNCTION(GenBuffers);
   TFX_GL_FUNCTION(GenFramebuffers);
+  TFX_GL_FUNCTION(GenRenderbuffers);
   TFX_GL_FUNCTION(GenTextures);
   TFX_GL_FUNCTION(GenVertexArrays);
-  TFX_GL_FUNCTION(GetAttribLocation);
+  TFX_GL_FUNCTION(GenerateMipmap);
   TFX_GL_FUNCTION(GetError);
+  TFX_GL_FUNCTION(GetIntegerv);
   TFX_GL_FUNCTION(GetProgramInfoLog);
   TFX_GL_FUNCTION(GetProgramiv);
   TFX_GL_FUNCTION(GetShaderInfoLog);
@@ -66,6 +73,7 @@ struct gl_functions {
   TFX_GL_FUNCTION(LinkProgram);
   TFX_GL_FUNCTION(PixelStorei);
   TFX_GL_FUNCTION(ReadPixels);
+  TFX_GL_FUNCTION(RenderbufferStorageMultisample);
   TFX_GL_FUNCTION(Scissor);
   TFX_GL_FUNCTION(ShaderSource);
   TFX_GL_FUNCTION(TexImage2D);
@@ -77,20 +85,23 @@ struct gl_functions {
   TFX_GL_FUNCTION(Uniform1fv);
   TFX_GL_FUNCTION(Uniform1i);
   TFX_GL_FUNCTION(Uniform1ui);
+  TFX_GL_FUNCTION(Uniform2f);
   TFX_GL_FUNCTION(Uniform3f);
+  TFX_GL_FUNCTION(Uniform3fv);
   TFX_GL_FUNCTION(Uniform4f);
+  TFX_GL_FUNCTION(UniformMatrix3fv);
   TFX_GL_FUNCTION(UseProgram);
   TFX_GL_FUNCTION(VertexAttribIPointer);
   TFX_GL_FUNCTION(VertexAttribPointer);
   TFX_GL_FUNCTION(Viewport);
 #undef TFX_GL_FUNCTION
 
-  unsigned int compile(GLenum const stage, graphics_api const api, char const *const source) const {
+  unsigned int compile(GLenum const stage, graphics_api const api, char const *const source, char const *const options = "") const {
     auto const *const header{api == graphics_api::opengl_es
       ? "#version 300 es\nprecision highp float;\nprecision highp int;\nprecision highp usampler2D;\nprecision highp usampler2DArray;\n"
       : "#version 330 core\n"};
     auto const shader{CreateShader(stage)};
-    std::array const sources{header, source};
+    std::array const sources{header, options, source};
     ShaderSource(shader, static_cast<GLsizei>(sources.size()), sources.data(), nullptr);
     CompileShader(shader);
     GLint compiled{GL_FALSE};
@@ -100,9 +111,9 @@ struct gl_functions {
     GetShaderInfoLog(shader, static_cast<GLsizei>(log.size()), nullptr, log.data());
     throw std::runtime_error{std::string{"cannot compile a display shader: "} + log.data()};
   }
-  unsigned int link(graphics_api const api, char const *const vertex_source, char const *const fragment_source) const {
-    auto const vertex{compile(GL_VERTEX_SHADER, api, vertex_source)};
-    auto const fragment{compile(GL_FRAGMENT_SHADER, api, fragment_source)};
+  unsigned int link(graphics_api const api, char const *const vertex_source, char const *const fragment_source, char const *const options = "") const {
+    auto const vertex{compile(GL_VERTEX_SHADER, api, vertex_source, options)};
+    auto const fragment{compile(GL_FRAGMENT_SHADER, api, fragment_source, options)};
     auto const program{CreateProgram()};
     AttachShader(program, vertex);
     AttachShader(program, fragment);

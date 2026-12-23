@@ -42,6 +42,7 @@ image_presenter::image_presenter(graphics_api const api)
 }
 
 image_presenter::~image_presenter() {
+  gl->DeleteFramebuffers(1, &framebuffer);
   gl->DeleteTextures(1, &texture);
   gl->DeleteVertexArrays(1, &vertex_array);
   gl->DeleteProgram(program);
@@ -56,6 +57,14 @@ void image_presenter::upload(std::span<render::rgba_pixel const> const pixels, v
     return;
   }
   gl->TexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+}
+
+void image_presenter::draw_to(unsigned int const target, vec2<int> const &size) {
+  if(!framebuffer) gl->GenFramebuffers(1, &framebuffer);
+  gl->BindFramebuffer(GL_FRAMEBUFFER, framebuffer);
+  gl->FramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, target, 0);
+  draw(size, {0, 0}, size);
+  gl->BindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 void image_presenter::draw(vec2<int> const &framebuffer_size, vec2<int> const &position, vec2<int> const &size) const {

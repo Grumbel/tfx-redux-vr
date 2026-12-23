@@ -67,7 +67,7 @@ The setup helper supplies the necessary sound files. You can also use your own C
 
 ## Building from source
 
-Requires CMake 3.30+, a C++26 compiler and standard library, Boost.ProgramOptions 1.85+, and OpenGL development libraries. On Debian/Ubuntu, install `libglfw3-dev`, `libgl1-mesa-dev` and `libboost-program-options-dev`; CMake builds GLFW from upstream `master`.
+Requires CMake 3.30+, a C++26 compiler and standard library, Boost.ProgramOptions 1.85+, and OpenGL development libraries. On Debian/Ubuntu, install `libglfw3-dev`, `libgl1-mesa-dev` and `libboost-program-options-dev`; CMake builds GLFW from upstream `master`. On Linux, `libopenxr-dev` and `libx11-dev` add the experimental [VR mode](docs/vr.md).
 
 ```sh
 cmake -B build -DCMAKE_BUILD_TYPE=Release

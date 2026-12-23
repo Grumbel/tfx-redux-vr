@@ -520,6 +520,9 @@ add_executable(tfx
   src/platform/gl_functions.h
   src/platform/gpu_scene.cpp
   src/platform/gpu_scene.h
+  src/platform/headset.cpp
+  src/platform/headset.h
+  src/platform/headset_coverage.cpp
   src/platform/image_presenter.cpp
   src/platform/image_presenter.h
   src/platform/joysticks.cpp
@@ -541,6 +544,10 @@ add_executable(tfx
 )
 target_link_libraries(tfx PRIVATE tfx_audio PRIVATE pcm_device PRIVATE tfx_core PRIVATE glfw PRIVATE OpenGL::GL PRIVATE Boost::program_options)
 configure_first_party(tfx)
+if(TFX_ENABLE_VR)
+  target_compile_definitions(tfx PRIVATE TFX_OPENXR)
+  target_link_libraries(tfx PRIVATE OpenXR::openxr_loader PRIVATE OpenGL::GLX PRIVATE X11::X11)
+endif()
 include(cmake/install.cmake)
 
 if(BUILD_TESTING)
@@ -610,6 +617,10 @@ if(BUILD_TESTING)
   add_executable(gpu_scene_benchmark tests/gpu_scene_benchmark.cpp src/platform/gpu_scene.cpp)
   target_link_libraries(gpu_scene_benchmark PRIVATE tfx_core glfw)
   configure_first_party(gpu_scene_benchmark)
+  add_executable(headset_coverage_tests tests/headset_coverage_test.cpp src/platform/headset_coverage.cpp)
+  target_link_libraries(headset_coverage_tests PRIVATE tfx_core)
+  configure_first_party(headset_coverage_tests)
+  add_test(NAME platform.headset_coverage COMMAND headset_coverage_tests)
   add_executable(redux_view_test tests/redux_view_test.cpp)
   target_link_libraries(redux_view_test PRIVATE tfx_core)
   configure_first_party(redux_view_test)

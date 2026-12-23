@@ -7,7 +7,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
-#include <GLFW/glfw3.h>
+#include "platform/gl_functions.h"                                             // Before other OpenGL headers.
 #include "missions/initialisation.h"
 #include "platform/gpu_scene.h"
 #include "render/horizon.h"
@@ -110,6 +110,26 @@ int main(int const original_argc, char const *const original_argv[]) try {
     hardware.draw(list, view, 0, settings.resolution, {.1f, 0, 0});
     hardware.finish();
   })};
+  // Antialiased direct colour, as for a headset with a small eye separation.
+  double headset{0};
+  if(!embedded) {
+    tfx::platform::gl_functions const gl;
+    std::array<GLuint, 2> eyes{};
+    gl.GenTextures(2, eyes.data());
+    for(auto const texture : eyes) {
+      gl.BindTexture(GL_TEXTURE_2D, texture);
+      gl.TexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+      gl.TexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8_ALPHA8, settings.resolution.x, settings.resolution.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+    }
+    hardware.upload_colours(tfx::render::decode_palette(game.read("colours/" + environment.lighting.palette_name + ".col")));
+    vec2d const reach{vec2d{settings.resolution} / (2 * view.focal_distance)};
+    headset = measure([&]{
+      hardware.upload(list);
+      for(unsigned int i{0}; i != eyes.size(); ++i) hardware.draw_eye(list, view, {.rotation{}, .position{i ? .032 : -.032, 0, 0}, .low{-reach}, .high{vec2d{reach}}}, 0, {}, eyes[i], settings.resolution);
+      hardware.finish();
+    });
+    gl.DeleteTextures(2, eyes.data());
+  }
   hardware.draw(list, view, 0, settings.resolution);
   auto const readback{measure([&]{hardware.read(image);})};
 
@@ -128,7 +148,7 @@ int main(int const original_argc, char const *const original_argv[]) try {
   double const total{static_cast<double>(image.pixels.size())};
   std::cout << settings.resolution.x << 'x' << settings.resolution.y << ", radius " << settings.draw_distance << (embedded ? ", OpenGL ES" : ", OpenGL") << ": "
             << scene.primitives_drawn << " primitives, " << list.triangles.size() / 3 << " triangles, " << list.points.size() / 6 << " points, " << list.unsupported << " unsupported\n"
-            << "Median ms: software " << software << " | record " << record_alone << " on one thread, " << record << " on all" << ", GPU one view " << one_view << ", two views " << two_views << ", readback " << readback << '\n'
+            << "Median ms: software " << software << " | record " << record_alone << " on one thread, " << record << " on all" << ", GPU one view " << one_view << ", two views " << two_views << ", headset " << headset << ", readback " << readback << '\n'
             << "Pixels: " << 100 * static_cast<double>(same) / total << "% identical, " << 100 * static_cast<double>(close) / total << "% within 16 levels, mean difference " << error / total << '\n';
   if(arguments.size() == 6) {
     reference.screenshot(arguments[5] + "-software.lbm", colours);

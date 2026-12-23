@@ -5,6 +5,7 @@
 #include <optional>
 #include <string>
 #include <GLFW/glfw3.h>
+#include "platform/headset.h"
 #include "platform/image_presenter.h"
 #include "render/framebuffer.h"
 
@@ -12,6 +13,8 @@ namespace tfx::platform {
 
 // Skip desktop OpenGL for windows created afterwards.
 void require_opengl_es();
+// Show windows created afterwards in a headset as well.
+void require_headset();
 
 class glfw_runtime {
 public:
@@ -27,6 +30,9 @@ private:
   std::unique_ptr<GLFWwindow, decltype(&glfwDestroyWindow)> handle;
   graphics_api api{graphics_api::opengl};
   std::optional<image_presenter> presenter;                                    // Released before the window and its context.
+  std::unique_ptr<headset> goggles;                                            // Likewise.
+  bool waits_for_display{true};
+  void pace();
   GLFWkeyfun key_callback{nullptr};
   bool captured_click{false};
   std::array<bool, 2> fullscreen_keys{};
@@ -48,6 +54,12 @@ public:
   GLFWwindow *get() const;
   bool focused() const;
   graphics_api graphics() const;
+  // Null without --vr.
+  headset *worn_headset() const {
+    return goggles.get();
+  }
+  vec2<int> framebuffer_size() const;
+  void swap();
   vec2<int> const &resolution() const;
   // Window shortcuts stay active while modal screens replace their input handler.
   GLFWkeyfun set_key_callback(GLFWkeyfun callback);

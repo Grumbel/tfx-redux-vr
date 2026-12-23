@@ -46,6 +46,8 @@ public:
     {-.1375, -.1825, .4875}, {.1375, -.1825, .4875}, {.15, -.1725, .5},
     {.1825, 0, .65}, {-.1825, 0, .65}, {-.15, -.1725, .5},
   }};
+  // The glass in the aircraft's frame, for the given cockpit model.
+  static std::array<vec3d, 6> const &glass_corners(cockpit_artwork artwork);
   void begin(vec2<int> const &dimensions);
   void attach_to_glass(render::camera const &view, vec3d const &model_position, mat3d const &rotation, cockpit_artwork artwork = cockpit_artwork::forward);
   void line(vec2d const &from, vec2d const &to, vec2<int> const &low, vec2<int> const &high, uint8_t pattern = 255);
@@ -54,6 +56,10 @@ public:
   void glyph(std::span<uint8_t const> rows, vec2d const &origin, render::raster_clip const &clip);
   void sprite(resources::indexed_image const &image, vec2d const &centre, render::raster_clip const &clip);
   void mask(resources::monochrome_image const &image, vec2<int> const &origin, render::raster_clip const &clip);
+  // The accumulated light, one byte per pixel of the size given to begin().
+  std::span<uint8_t const> light() const {
+    return ink;
+  }
   void tint_glass(render::framebuffer &target) const;
   void compose(render::framebuffer &target, std::span<uint8_t const> occlusion) const;
 };

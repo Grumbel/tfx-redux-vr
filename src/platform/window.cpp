@@ -28,6 +28,7 @@ display_area viewport(int const width, int const height, vec2<int> const &size, 
   };
 }
 bool opengl_es_only{false};
+bool headset_wanted{false};
 void report_error(int const code, char const *const message) {
   std::cerr << "ERROR: GLFW " << code << ": " << message << std::endl;
 }
@@ -45,8 +46,14 @@ void require_opengl_es() {
   opengl_es_only = true;
 }
 
+void require_headset() {
+  headset_wanted = true;
+}
+
 glfw_runtime::glfw_runtime() {
   glfwSetErrorCallback(report_error);
+  // OpenXR runtimes share OpenGL images through X11, also under Wayland.
+  if(headset_wanted && glfwPlatformSupported(GLFW_PLATFORM_X11)) glfwInitHint(GLFW_PLATFORM, GLFW_PLATFORM_X11);
   if(!glfwInit()) throw std::runtime_error{"GLFW could not initialise a desktop display"};
   watch_joysticks();
 }
@@ -122,6 +129,10 @@ window::window(unsigned int const scale, vec2<int> const &size, bool const follo
   glfwMakeContextCurrent(handle.get());
   glfwSwapInterval(1);
   presenter.emplace(api);
+  if(headset_wanted) {
+    if(api == graphics_api::opengl_es) throw std::runtime_error{"VR needs desktop OpenGL"};
+    goggles = std::make_unique<headset>(handle.get());
+  }
   wheel_offsets.emplace(handle.get(), vec2d{0, 0});
   glfwSetScrollCallback(handle.get(), [](GLFWwindow *target, double x, double y){
     if(auto entry{wheel_offsets.find(target)}; entry != wheel_offsets.end()) entry->second += vec2d{x, y};
@@ -222,6 +233,11 @@ void window::set_fullscreen(bool const enabled) {
 }
 bool window::poll() {
   glfwPollEvents();
+  if(goggles) {
+    goggles->poll();
+    pace();
+    goggles->keep_screen();
+  }
   return !glfwWindowShouldClose(handle.get());
 }
 std::optional<vec2d> window::cursor_coordinates() const {
@@ -311,6 +327,21 @@ void window::configure(vec2<int> const &size, bool const automatic, std::optiona
     glfwSetWindowPos(handle.get(), x + left + fitted.position.x, y + top + fitted.position.y);
   }
 }
+void window::pace() {
+  // The headset sets the pace while it runs; waiting for the monitor as well
+  // would hold it back.
+  bool const wait{!goggles->running()};
+  if(wait != waits_for_display) glfwSwapInterval(wait ? 1 : 0);
+  waits_for_display = wait;
+}
+vec2<int> window::framebuffer_size() const {
+  vec2<int> size{0, 0};
+  glfwGetFramebufferSize(handle.get(), &size.x, &size.y);
+  return size;
+}
+void window::swap() {
+  glfwSwapBuffers(handle.get());
+}
 void window::present_frame(render::framebuffer const &image, render::palette const &colours) {
   image.colourise(colours, display_pixels);
   present(display_pixels, image.size);
@@ -324,6 +355,11 @@ void window::present(std::span<render::rgba_pixel const> const pixels, vec2<int>
   if(width <= 0 || height <= 0) return;
   auto const area{viewport(width, height, source_size, !follow_window)};
   presenter->upload(pixels, size);
+  if(goggles) {
+    goggles->screen(size.x / static_cast<double>(size.y), [&](unsigned int const texture, vec2<int> const &target){
+      presenter->draw_to(texture, target);
+    });
+  }
   presenter->draw({width, height}, area.position, area.size);
   glfwSwapBuffers(handle.get());
 }

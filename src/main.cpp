@@ -129,6 +129,7 @@ auto main(int const argc, char const *const argv[])->int try {
     ("scale", boost::program_options::value<std::string>()->value_name("N"), "Initial window scale (320x200 or --resolution); 0 fits desktop")
     ("gpu-scene", "Experimental: draw the 3D scene with the GPU; F11 switches during flight")
     ("opengl-es", "Display through OpenGL ES 3.0 instead of OpenGL 3.3")
+    ("vr", "Experimental: fly in an OpenXR headset (Linux with X11); F12 recentres")
     ("fullscreen", "Start fullscreen; Alt+Enter toggles at any time");
   boost::program_options::options_description allowed_options;
   allowed_options.add(options);
@@ -255,6 +256,8 @@ auto main(int const argc, char const *const argv[])->int try {
       gpu_scene = true;
     } else if(key == "opengl-es") {
       tfx::platform::require_opengl_es();
+    } else if(key == "vr") {
+      tfx::platform::require_headset();
     } else if(key == "fullscreen") {
       fullscreen = true;
     } else if(key == "mission") {

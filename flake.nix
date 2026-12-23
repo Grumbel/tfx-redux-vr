@@ -47,7 +47,7 @@
                 (nixpkgs.lib.fileset.unions [ ./captures ./flake.nix ./flake.lock ./nix ]);
             };
             nativeBuildInputs = with pkgs; [ cmake ninja makeWrapper ];
-            buildInputs = with pkgs; [ boost glfw libglvnd ];
+            buildInputs = with pkgs; [ boost glfw libglvnd libx11 openxr-loader ];
             inherit cmakeFlags;
             doCheck = true;
             CTEST_OUTPUT_ON_FAILURE = 1;

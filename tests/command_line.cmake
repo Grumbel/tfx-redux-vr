@@ -37,7 +37,7 @@ if(NOT help_result STREQUAL "0")
   message(FATAL_ERROR "--help failed: ${help_result}\n${error}")
 endif()
 foreach(option data-dir mission career-rules environment presentation skip-intro language flight-model control joystick
-    music cd-music no-cd-music cd-cue cd-audio-dir qsound rom-dir scale fullscreen)
+    music cd-music no-cd-music cd-cue cd-audio-dir qsound rom-dir scale vr fullscreen)
   if(NOT help MATCHES "--${option}")
     message(FATAL_ERROR "--${option} is missing from generated help")
   endif()

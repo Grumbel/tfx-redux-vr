@@ -238,6 +238,16 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   tfx::render::draw_list scene_list;
   tfx::cockpit::vector_hud hud_vectors{tables.instruments()};
   std::vector<uint8_t> hud_underlay;
+  // The headset shows the last recorded scene at its own rate, from the newest
+  // head position, while the simulation advances in its original steps.
+  struct stereo_scene {
+    render::camera view;
+    headset_pose head;
+    std::vector<optical_layer> layers;
+    int16_t ground_phase{0};
+  };
+  std::optional<stereo_scene> stereo;
+  vec2<int> constexpr stereo_symbols{render::screen_width * 4, render::screen_height * 4};
   tfx::render::framebuffer display_frame;
   display_frame.resize(video.resolution);
   scene.set_visual_lod_scale(video.lod_scale);
@@ -2384,7 +2394,11 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
     render::preview_state radio_frame{radio, paused};
     render::preview_state designator_frame{designator_display, paused};
     if(paused) recording_timestamp.reset();
-    hud_vectors.begin(video.resolution);
+    auto *const goggles{active_window ? active_window->worn_headset() : nullptr};
+    bool const in_headset{goggles && goggles->showing() && !inspect && !designator_view && !result_evaluated};
+    stereo.reset();
+    if(in_headset) stereo.emplace();
+    hud_vectors.begin(in_headset ? stereo_symbols : video.resolution);
     hud_underlay.clear();
     instrument_positions = {};
     if(!inspect) frame_pages.begin_frame(renderer.output);
@@ -2480,10 +2494,26 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
 #endif // NDEBUG
       options.projection_origin = vec2<int16_t>{view.projection_origin};
       std::function<void()> const effects{primary ? std::function<void()>{[&]{queue_effects(view);}} : std::function<void()>{}};
-      auto const render_view{tfx::render::scene_camera(view, video)};
+      auto render_view{tfx::render::scene_camera(view, video)};
+      if(stereo) {
+        // The head turns and leans within the frame of the original camera.
+        auto const &head{goggles->head()};
+        auto const &coverage{goggles->coverage()};
+        auto const world{[&](vec3d const &v){return view.right * v.x + view.down * v.y + view.forward * v.z;}};
+        render_view.position += world(head.position);
+        render_view.right = world(head.rotation * vec3d{1, 0, 0});
+        render_view.down = world(head.rotation * vec3d{0, 1, 0});
+        render_view.forward = world(head.rotation * vec3d{0, 0, 1});
+        render_view.focal_distance = coverage.focal_distance;
+        render_view.projection_origin = coverage.reach * coverage.focal_distance;
+        render_view.viewport_maximum = vec2<int16_t>{render_view.projection_origin * 2.0};
+        stereo->view = render_view;
+        stereo->head = head;
+        stereo->ground_phase = ground_phase.sample();
+      }
       scene.set_visual_lod_scale(video.lod_scale);
       // The context belongs to the window, so frames before it opens stay in software.
-      bool const hardware{hardware_scene && active_window};
+      bool const hardware{(hardware_scene && active_window) || stereo};
       if(hardware) {
         if(!scene_hardware) scene_hardware = std::make_unique<gpu_scene>(active_window->graphics());
         scene_list.begin();
@@ -2493,13 +2523,24 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
         tfx::render::paint_horizon(world_renderer.output, render_view, ground_phase.sample());
       }
       world_renderer.clipping = tfx::render::raster_clip::pixels({0, 0}, vec2<int>{render_view.viewport_maximum});
+      // Recording needs the size of the view, but no pixels.
+      struct recorded_size {
+        vec2<int> &size;
+        vec2<int> const original;
+        ~recorded_size() {
+          size = original;
+        }
+      } const restore_size{world_renderer.output.size, vec2<int>{world_renderer.output.size}};
+      if(stereo) world_renderer.output.size = vec2<int>{render_view.viewport_maximum} + vec2<int>{1, 1};
       auto const rendered{scene.draw(world_renderer, render_view, scene_radius, effects, inspect ? std::nullopt : std::optional<int32_t>{reference.y}, ground.height, primary ? tfx::world::scene_pass::primary : tfx::world::scene_pass::instrument)};
       if(hardware) {
         world_renderer.recording = nullptr;
         world_renderer.recording_view = nullptr;
         scene_hardware->upload(scene_list);
-        scene_hardware->draw(scene_list, render_view, ground_phase.sample(), world_renderer.output.size);
-        scene_hardware->read(world_renderer.output);
+        if(!stereo) {
+          scene_hardware->draw(scene_list, render_view, ground_phase.sample(), world_renderer.output.size);
+          scene_hardware->read(world_renderer.output);
+        }
       }
       if(primary && !paused) clean_trails();
       if(!paused && rendered.eject_player) ejection.request();
@@ -2570,7 +2611,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
       external_orbit.select(views.value().current);
       view = external_orbit.apply(view, context, view_motion.value().last_missile);
       if(!arcade_mode && simple_controls.source != tfx::flight::control_source::mouse
-          && tfx::cockpit::mouse_look::supports(views.value().current)) view = cockpit_look.apply(view);
+          && !stereo && tfx::cockpit::mouse_look::supports(views.value().current)) view = cockpit_look.apply(view);
     }
 #ifndef NDEBUG
     if(capture) {
@@ -2627,7 +2668,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
     paint_scene(view, draw_reference, !designator_view);
     renderer.output.pixels.fill(0);
     renderer.output.track_writes();
-    if(!designator_view) paint_precipitation(view);
+    if(!designator_view && !stereo) paint_precipitation(view);
     if(!inspect && result_evaluated) {
       // Diagnostic result display until the original presentation/menu graph supplies its result page.
       renderer.output.pixels.fill(0);
@@ -2640,7 +2681,25 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
     } else if(!inspect) {
       auto const callback{tables.instruments().viewports[view_index()].callback_file};
       bool const glass_hud{!designator_view && tfx::cockpit::mouse_look::supports(views.value().current)};
-      if(flir_hud && !designator_view && !glass_hud && callback == 0x806dc) {
+      auto const layer_axes{[&](vec3d const &right, vec3d const &down, vec3d const &forward){
+        auto const &recorded{stereo->view};
+        auto const column{[&](vec3d const &axis){return vec3d{axis.dot(right), axis.dot(down), axis.dot(forward)};}};
+        auto const x{column(recorded.right)};
+        auto const y{column(recorded.down)};
+        auto const z{column(recorded.forward)};
+        return mat3d{x.x, x.y, x.z, y.x, y.y, y.z, z.x, z.y, z.z};
+      }};
+      if(stereo) {
+        stereo->layers.push_back({
+          .axes{layer_axes(view.right, view.down, view.forward)},
+          .origin{vec2d{view.projection_origin}},
+          .focal_distance{view.focal_distance},
+          .interface{true},
+          .symbols{!glass_hud},
+          .glass{},
+        });
+      }
+      if(flir_hud && !stereo && !designator_view && !glass_hud && callback == 0x806dc) {
         tfx::cockpit::draw_hud_glass(world_renderer.output, cockpit_position.value());
         // Preserve the interface coverage while filtering precipitation too.
         tfx::cockpit::draw_hud_glass(renderer.output, cockpit_position.value());
@@ -2648,8 +2707,23 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
       if(glass_hud) {
         auto const context{camera_context()};
         auto const actual_view{tfx::render::scene_camera(view, video)};
-        hud_vectors.attach_to_glass(actual_view, vec3d{context.position_q8} / tfx::actors::position_unit, aircraft_rotation, artwork.value_or(tfx::cockpit::cockpit_artwork::forward));
-        if(flir_hud) {
+        auto const model_position{vec3d{context.position_q8} / tfx::actors::position_unit};
+        auto const cockpit_model{artwork.value_or(tfx::cockpit::cockpit_artwork::forward)};
+        if(stereo) {
+          auto corners{tfx::cockpit::vector_hud::glass_corners(cockpit_model)};
+          for(auto &corner : corners) corner = stereo->view.transform(model_position + aircraft_rotation * corner);
+          stereo->layers.push_back({
+            .axes{layer_axes(aircraft_rotation * vec3d{1, 0, 0}, aircraft_rotation * vec3d{0, 1, 0}, aircraft_rotation * vec3d{0, 0, 1})},
+            .origin{vec2d{tfx::cockpit::vector_hud::glass_origin}},
+            .focal_distance{tfx::cockpit::vector_hud::glass_focal_distance},
+            .interface{false},
+            .symbols{true},
+            .glass{std::move(corners)},
+          });
+        } else {
+          hud_vectors.attach_to_glass(actual_view, model_position, aircraft_rotation, cockpit_model);
+        }
+        if(flir_hud && !stereo) {
           // Rain is drawn at instrument resolution. Place it in the scene
           // before filtering so even a raindrop crossing the glass edge is clipped.
           tfx::render::composite_interface(world_renderer.output, renderer.output);
@@ -2711,6 +2785,11 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
        && previous_pose.position_q16 == view_motion.last_pose().position_q16
        && previous_pose.matrix == view_motion.last_pose().matrix) paused_camera_update = false;
     if(!inspect) frame_pages.finish_frame(renderer.output);
+    if(stereo) {
+      scene_hardware->upload_colours(*frame_colours);
+      scene_hardware->upload_interface(renderer.output, hud_vectors.light(), stereo_symbols);
+      return;
+    }
     display_frame = world_renderer.output;
     for(unsigned int slot{0}; slot != instrument_positions.size(); ++slot) {
       if(instrument_positions[slot]) {
@@ -2879,6 +2958,32 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   // Arcade consumes relative mouse-style input; Simple has no mouse law.
   if((arcade_mode && simple_controls.source == tfx::flight::control_source::joystick) || (simple_mode && simple_controls.source == tfx::flight::control_source::mouse)) simple_controls.source = tfx::flight::control_source::keyboard;
 
+  // Redraws the recorded scene for both eyes. False leaves the flat picture to the caller.
+  auto const show_in_headset{[&]{
+    auto *const goggles{window.worn_headset()};
+    if(!stereo || !goggles) return false;
+    auto const frame{goggles->begin()};
+    if(!frame) return false;
+    if(frame->visible) {
+      auto const to_recording{stereo->head.rotation.transpose()};
+      for(unsigned int index{0}; index != frame->eyes.size(); ++index) {
+        auto const &source{frame->eyes[index]};
+        eye_view const eye{
+          .rotation{to_recording * source.pose.rotation},
+          .position{to_recording * (source.pose.position - stereo->head.position)},
+          .low{vec2d{source.low}},
+          .high{vec2d{source.high}},
+        };
+        goggles->eye(index, [&](unsigned int const texture){
+          scene_hardware->draw_eye(scene_list, stereo->view, eye, stereo->ground_phase, stereo->layers, texture, goggles->eye_size());
+          if(index == 0) scene_hardware->mirror(window.framebuffer_size());
+        });
+      }
+    }
+    goggles->finish();
+    if(frame->visible) window.swap();
+    return true;
+  }};
   double previous_time{glfwGetTime()};
   double title_time{previous_time};
   double last_mouse_x{0};
@@ -2898,6 +3003,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   held = read_keys(poll_gamepad());
   bool centre_held{false};
   bool thrust_pushed{false};
+  bool cockpit_replaced{false};
   pause_input pause_keys;
   pause_keys.synchronise(held, window.focused());
   tfx::simulation::timer_counter counter{0};
@@ -2989,7 +3095,10 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
     if((inspect || result_evaluated) && quit_prompt) break;
     if(result_evaluated && (pressed(GLFW_KEY_ENTER) || pressed(GLFW_KEY_KP_ENTER))) break;
     if(pressed(GLFW_KEY_F11)) hardware_scene = !hardware_scene;
-    if(!inspect && pressed(GLFW_KEY_4)) {
+    bool const screenshot_key{!inspect && pressed(GLFW_KEY_4)};
+    if(screenshot_key && stereo) {
+      std::cerr << "Take screenshots of the headset view with its own runtime\n";
+    } else if(screenshot_key) {
       try {
         auto const path{save_screenshot(options.data_directory, display_frame, frame_dac)};
         std::cout << "Screenshot: " << path << '\n';
@@ -3143,7 +3252,10 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
       {GLFW_KEY_F10, tfx::cockpit::view_key::virtual_cockpit},
     }};
     views.offset(cockpit_position.value());
-    auto const select_view{[&](tfx::cockpit::view_key const action){
+    auto const *const goggles{window.worn_headset()};
+    auto const select_view{[&](tfx::cockpit::view_key action){
+      // The flat instrument panel only suits a monitor.
+      if(goggles && goggles->showing() && action == tfx::cockpit::view_key::front) action = tfx::cockpit::view_key::virtual_cockpit;
       if(paused) paused_camera_update = true;
       external_orbit.reset();
       cockpit_look.reset();
@@ -3161,7 +3273,11 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
       for(auto const &[key, action] : view_bindings) {
         if(pressed(key)) select_view(action);
       }
+      bool const flat_cockpit{goggles && goggles->showing() && views.value().current == tfx::cockpit::view_mode::cockpit && views.value().read == views.value().written};
+      if(flat_cockpit && !std::exchange(cockpit_replaced, true)) select_view(tfx::cockpit::view_key::virtual_cockpit);
+      if(!flat_cockpit) cockpit_replaced = false;
     }
+    if(goggles && pressed(GLFW_KEY_F12)) window.worn_headset()->recentre();
     uint8_t const stick_mask{focused && !inspect && !paused && !result_evaluated ? poll_stick(pad) : uint8_t{0}};
     bool const designator_mouse_mode{!inspect && !result_evaluated && designator_view};
     if(designator_mouse_mode != designator_mouse_active) {
@@ -3270,6 +3386,8 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
         try {
           if(flight_recorder.active()) {
             flight_recorder.finish();
+          } else if(stereo) {
+            std::cerr << "Flight recording needs the monitor view; it is not available in VR\n";
           } else {
             flight_recorder.begin(options.data_directory / options.recording_name);
           }
@@ -3759,13 +3877,17 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
           .model{preferences.model},
         });
       } else {
+        if(show_in_headset()) {
+          ++interval_frames;
+          continue;
+        }
         glfwWaitEventsTimeout(.002);
         continue;
       }
     }
-    if(paused || result_evaluated) glfwWaitEventsTimeout(.01);
+    if((paused || result_evaluated) && !stereo) glfwWaitEventsTimeout(.01);
     draw();
-    window.present_frame(display_frame, *frame_colours);
+    if(!show_in_headset() && !stereo) window.present_frame(display_frame, *frame_colours);
     if(frame_ticks) {
       finish_world(*frame_ticks);
       projectiles.finish_frame();
@@ -3775,7 +3897,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
     ++frames;
     ++interval_frames;
     if(now - title_time >= .5) {
-      window.title(std::string{inspect ? "TFX Redux — scene inspection — " : "TFX Redux — " + std::string{simple_mode ? "Simple" : arcade_mode ? "Arcade" : preferences.model == simulation::flight_model::realistic ? "Realistic" : "Military-spec"} + " flight — "} + mission_name + " / " + environment.name + " / " + environment.lighting_name + " — " + std::to_string(static_cast<int>(interval_frames / (now - title_time))) + " fps" + (hardware_scene ? " (GPU scene)" : ""));
+      window.title(std::string{inspect ? "TFX Redux — scene inspection — " : "TFX Redux — " + std::string{simple_mode ? "Simple" : arcade_mode ? "Arcade" : preferences.model == simulation::flight_model::realistic ? "Realistic" : "Military-spec"} + " flight — "} + mission_name + " / " + environment.name + " / " + environment.lighting_name + " — " + std::to_string(static_cast<int>(interval_frames / (now - title_time))) + " fps" + (stereo ? " (VR)" : hardware_scene ? " (GPU scene)" : ""));
       title_time = now;
       interval_frames = 0;
     }
