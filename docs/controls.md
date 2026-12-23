@@ -10,21 +10,32 @@ Press **backtick** (the key to the left of **1**) to open the flight menu. With 
 
 With **Joystick** selected, **Automatic** prefers a flight stick or yoke, then an ordinary controller. To pick the stick on a split HOTAS such as the X56, open **Device…** and select it by name. Redux remembers the device when USB slots change and uses keyboard steering while it’s unplugged. The stick supplies pitch, roll and the first four buttons. Use the keyboard for throttle and rudder.
 
-Controllers with a standard gamepad layout use these controls when **Joystick** is selected. `--list-joysticks` marks them `[gamepad]`. Flight sticks keep the original button mapping. Menus still need the mouse or keyboard, as does the landing gear (`G`).
+Controllers with a standard gamepad layout use these controls when **Joystick** is selected. `--list-joysticks` marks them `[gamepad]`. Flight sticks keep the original button mapping. Menus still need the mouse or keyboard.
 
 | Gamepad | Action |
 |---|---|
 | Left stick | Pitch and roll |
-| Right stick | Look around, orbit external views or aim the designator; press to centre the view |
-| Right / left trigger | Increase / decrease thrust |
-| Left stick press | Increase afterburner; the left trigger steps it down |
-| Left / right bumper | Rudder |
-| A | Fire |
-| B / X | Select air-to-ground / air-to-air weapons |
-| Y | Cycle targets |
-| D-pad up / down | Virtual cockpit / chase view |
-| D-pad left / right | Airbrake / release chaff and flares |
+| Right stick up / down | Increase / decrease thrust. At full thrust, let go and push again for each afterburner stage; each pull steps one stage down |
+| Right stick left / right, or left / right trigger | Rudder |
+| Right bumper + right stick | Look around, orbit external views or aim the designator |
+| Right stick press | Centre the view |
 | Start / Back | Pause / flight menu |
+
+Hold a bumper to give the other buttons a second function:
+
+| Button | Alone | Left bumper: systems | Right bumper: views |
+|---|---|---|---|
+| D-pad down | Landing gear | Arrestor hook | Chase view |
+| D-pad up | Airbrake | Wheel brakes, on the ground | Virtual cockpit |
+| D-pad left | ECM | Autopilot | Look left |
+| D-pad right | Chaff and flares | Instrument landing system | Look right |
+| A | Fire | Laser designator | Tactical view |
+| B | Air-to-ground weapons | Clear the target | Look behind |
+| X | Air-to-air weapons | Next left display page | Fired store view |
+| Y | Cycle targets | Radar range | Target view |
+| Left stick press | Cannon / navigation | Accelerated time | — |
+
+A held button keeps its function if you release the bumper first. After looking around, the right stick returns to thrust and rudder once you let it centre.
 
 Military-spec and Realistic accept manual rudder input below 205 m/s (about 398 knots true airspeed). At higher speeds the rudder returns to centre. Bank to turn at those speeds.
 

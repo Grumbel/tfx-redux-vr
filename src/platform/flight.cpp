@@ -2825,11 +2825,15 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
       options.graphics ? std::string_view{options.graphics->joystick_device} : std::string_view{},
       options.graphics ? options.graphics->joystick_slot_override : std::nullopt);
   }};
+  gamepad_controls pad_controls;
   auto const poll_gamepad{[&]()->std::optional<gamepad_input> {
     auto const *device{inspect ? nullptr : steering_device()};
     GLFWgamepadstate state;
-    if(!device || !device->gamepad || !glfwGetGamepadState(device->slot, &state)) return {};
-    return translate_gamepad(state);
+    if(!device || !device->gamepad || !glfwGetGamepadState(device->slot, &state)) {
+      pad_controls = {};
+      return {};
+    }
+    return pad_controls.translate(state);
   }};
   auto const read_keys{[&](std::optional<gamepad_input> const &pad){
     pause_input::snapshot keys{};
@@ -2893,6 +2897,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   // A key that closed the launch screen is not a new in-flight press.
   held = read_keys(poll_gamepad());
   bool centre_held{false};
+  bool thrust_pushed{false};
   pause_input pause_keys;
   pause_keys.synchronise(held, window.focused());
   tfx::simulation::timer_counter counter{0};
@@ -2950,6 +2955,9 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
     }
     auto const pad{focused ? poll_gamepad() : std::nullopt};
     auto keys{read_keys(pad)};
+    bool const thrust_push{pad && pad->keys[GLFW_KEY_EQUAL]};
+    bool const fresh_thrust_push{thrust_push && !std::exchange(thrust_pushed, thrust_push)};
+    if(!thrust_push) thrust_pushed = false;
     if(pause_keys.update(keys, paused && !inspect && !result_evaluated, focused)) paused = false;
     auto const down{[&](int const key){return keys[static_cast<size_t>(key)] && !pause_keys.consumed(key);}};
     auto const pressed{[&](int const key, bool const bound = true){
@@ -3624,6 +3632,8 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
         if(automatic_landing.phase == tfx::flight::automatic_landing_phase::inactive && !physical_player.manual.controls.autopilot.enabled) {
           auto change{tfx::flight::afterburner_change::none};
           if(pressed(GLFW_KEY_KP_MULTIPLY)) change = down(GLFW_KEY_LEFT_ALT) || down(GLFW_KEY_RIGHT_ALT) ? physical_player.powerplant.decrease_afterburner() : physical_player.powerplant.increase_afterburner(physical_player.aircraft.powerplant.afterburner_stages);
+          // On a gamepad, full thrust is a stop: push again to go past it.
+          if(fresh_thrust_push && physical_player.powerplant.throttle >= 1) change = physical_player.powerplant.increase_afterburner(physical_player.aircraft.powerplant.afterburner_stages);
           if(pressed(GLFW_KEY_MINUS) || pressed(GLFW_KEY_KP_SUBTRACT)) change = physical_player.powerplant.decrease_afterburner();
           if(pressed(GLFW_KEY_SLASH) && physical_player.powerplant.stop_afterburner()) change = tfx::flight::afterburner_change::stopped;
           player.afterburner = physical_player.powerplant.afterburner;
