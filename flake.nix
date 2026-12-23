@@ -10,6 +10,11 @@
       packages = forLinux (system:
         let
           pkgs = nixpkgs.legacyPackages.${system};
+          # Libraries that are loaded by name at run time.
+          runtimeLibraries = with pkgs; [
+            alsa-lib libpulseaudio                # Miniaudio's Linux backends.
+            libglvnd libuuid vulkan-loader        # SteamVR's OpenXR runtime does not bring these.
+          ];
           source = name: url: sha256:
             let archive = pkgs.fetchurl { inherit url sha256; };
             in "-DFETCHCONTENT_SOURCE_DIR_${name}=${pkgs.runCommand "tfx-${nixpkgs.lib.toLower name}-source" {} ''
@@ -54,12 +59,12 @@
             postInstall = ''
               mkdir -p "$out/bin"
               mv "$out/tfx" "$out/bin/tfx"
-              # Miniaudio loads its Linux backends dynamically.
               wrapProgram "$out/bin/tfx" \
-                --prefix LD_LIBRARY_PATH : "${nixpkgs.lib.makeLibraryPath (with pkgs; [ alsa-lib libpulseaudio ])}"
+                --prefix LD_LIBRARY_PATH : "${nixpkgs.lib.makeLibraryPath runtimeLibraries}"
               wrapProgram "$out/scripts/fetch-assets.sh" \
                 --prefix PATH : "${nixpkgs.lib.makeBinPath (with pkgs; [ coreutils curl unzip ])}"
             '';
+            passthru = { inherit runtimeLibraries; };
             meta.mainProgram = "tfx";
           };
         });

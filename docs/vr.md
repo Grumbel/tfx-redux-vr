@@ -14,6 +14,10 @@ Menus, briefings, the tactical map, the laser designator and mission results app
 - Rain, the FLIR tint on the HUD glass, screenshots with `4` and flight recording are not available in stereo.
 - A large `--draw-distance` can take longer than a headset frame to prepare.
 
+## SteamVR reports an error although it is running
+
+SteamVR’s runtime (`vrclient.so`) needs `libGL.so.1`, `libEGL.so.1`, `libuuid.so.1` and `libvulkan.so.1` from the system. NixOS has no global copies, so `tfx-run`, `tfx-run-gdb` and the Nix package add them to the library path; a binary started directly from the build directory will not find them. Without the first three, the loader fails with code -51. Without the Vulkan loader, it fails with code -2. Steam’s `logs/xrclient_tfx.txt` has the details.
+
 ## How it works
 
 The original simulation draws about 27 frames per second, or 14 with the Realistic model. Each step records the scene once, with some margin around the field of view. Every headset frame draws that recording again from the newest head position, so looking around does not depend on the simulation. The world outside still moves in simulation steps.

@@ -49,12 +49,12 @@ let
     exec ctest --test-dir "$build_dir" --output-on-failure -j "$(nproc)" "$@"
   '';
 
-  # Miniaudio loads its Linux backends dynamically, as in the package wrapper.
-  audioPath = lib.makeLibraryPath (with pkgs; [ alsa-lib libpulseaudio ]);
+  # Audio backends and SteamVR's dependencies, as in the package wrapper.
+  runtimePath = lib.makeLibraryPath package.runtimeLibraries;
 
   run = helper "tfx-run" ''
     ${build}/bin/tfx-build
-    export LD_LIBRARY_PATH="${audioPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+    export LD_LIBRARY_PATH="${runtimePath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
     exec "$build_dir/tfx" "$@"
   '';
 
@@ -65,7 +65,7 @@ let
       -ex "set pagination off" \
       -ex "set confirm off" \
       -ex "set debuginfod enabled off" \
-      -ex "set environment LD_LIBRARY_PATH ${audioPath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
+      -ex "set environment LD_LIBRARY_PATH ${runtimePath}''${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" \
       -ex run \
       -ex 'python
     try:

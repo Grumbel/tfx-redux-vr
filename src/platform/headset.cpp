@@ -128,7 +128,7 @@ struct headset::implementation {
     description.enabledExtensionNames = &extension;
     if(auto const result{xrCreateInstance(&description, &instance)}; XR_FAILED(result)) {
       instance = XR_NULL_HANDLE;
-      throw std::runtime_error{"cannot reach an OpenXR runtime (code " + std::to_string(result) + "); start SteamVR or another runtime first"};
+      throw std::runtime_error{"cannot reach an OpenXR runtime (code " + std::to_string(result) + "); start SteamVR or another runtime first, and see docs/vr.md if it is running"};
     }
     auto properties{xr<XrInstanceProperties>(XR_TYPE_INSTANCE_PROPERTIES)};
     check(xrGetInstanceProperties(instance, &properties), "runtime query");
