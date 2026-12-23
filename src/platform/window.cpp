@@ -7,9 +7,6 @@
 #include <unordered_map>
 #include <utility>
 #include "render/view_settings.h"
-#ifdef _WIN32
-#include <GL/glext.h>
-#endif // _WIN32
 
 namespace tfx::platform {
 namespace {
@@ -30,11 +27,26 @@ display_area viewport(int const width, int const height, vec2<int> const &size, 
     .size{vec2<int>{fitted}},
   };
 }
+bool opengl_es_only{false};
+void report_error(int const code, char const *const message) {
+  std::cerr << "ERROR: GLFW " << code << ": " << message << std::endl;
+}
+void request_context(graphics_api const api) {
+  bool const embedded{api == graphics_api::opengl_es};
+  glfwWindowHint(GLFW_CLIENT_API, embedded ? GLFW_OPENGL_ES_API : GLFW_OPENGL_API);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, embedded ? 0 : 3);
+  glfwWindowHint(GLFW_OPENGL_PROFILE, embedded ? GLFW_OPENGL_ANY_PROFILE : GLFW_OPENGL_CORE_PROFILE);
+  glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, embedded ? GLFW_FALSE : GLFW_TRUE); // Required by macOS.
+}
 } // anonymous namespace
 
+void require_opengl_es() {
+  opengl_es_only = true;
+}
 
 glfw_runtime::glfw_runtime() {
-  glfwSetErrorCallback([](int const code, char const *const message){std::cerr << "ERROR: GLFW " << code << ": " << message << std::endl;});
+  glfwSetErrorCallback(report_error);
   if(!glfwInit()) throw std::runtime_error{"GLFW could not initialise a desktop display"};
   watch_joysticks();
 }
@@ -49,16 +61,33 @@ window::window(unsigned int const scale, vec2<int> const &size, bool const follo
   /// Match Darker's floating-window sizing and nearest-neighbour presentation; only the final CPU image uses OpenGL
   bool const automatic{scale == 0};
   bool const compositor_sizing{automatic && !fullscreen && glfwGetPlatform() == GLFW_PLATFORM_WAYLAND};
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 2);
-  glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 1);
   glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
   glfwWindowHint(GLFW_AUTO_ICONIFY, GLFW_FALSE);
   glfwWindowHint(GLFW_MAXIMIZED, compositor_sizing ? GLFW_TRUE : GLFW_FALSE);
   auto const initial_scale{static_cast<int>(scale ? scale : 2)};
   // Query the work area using a small hidden window before requesting a
   // potentially much larger render size; the texture is independent of it.
-  handle.reset(glfwCreateWindow((automatic || follow_window ? render::screen_width : size.x) * initial_scale, (automatic || follow_window ? render::screen_height : size.y) * initial_scale, "TFX Redux — scene inspection", nullptr, nullptr));
-  if(!handle) throw std::runtime_error{"cannot create the TFX window"};
+  auto const create{[&](graphics_api const requested){
+    request_context(requested);
+    handle.reset(glfwCreateWindow((automatic || follow_window ? render::screen_width : size.x) * initial_scale, (automatic || follow_window ? render::screen_height : size.y) * initial_scale, "TFX Redux — scene inspection", nullptr, nullptr));
+    return handle != nullptr;
+  }};
+  auto api{opengl_es_only ? graphics_api::opengl_es : graphics_api::opengl};
+  if(opengl_es_only) {
+    create(api);
+  } else {
+    // Some drivers only offer ES. Report the desktop failure if neither works.
+    glfwSetErrorCallback(nullptr);
+    if(!create(api)) {
+      char const *description{nullptr};
+      auto const code{glfwGetError(&description)};
+      std::string const message{description ? description : "unknown error"};
+      api = graphics_api::opengl_es;
+      if(!create(api)) report_error(code, message.c_str());
+    }
+    glfwSetErrorCallback(report_error);
+  }
+  if(!handle) throw std::runtime_error{opengl_es_only ? "cannot create the TFX window; it needs OpenGL ES 3.0" : "cannot create the TFX window; it needs OpenGL 3.3 or OpenGL ES 3.0"};
   if(automatic && glfwGetPlatform() != GLFW_PLATFORM_WAYLAND) {
     if(auto *monitor{glfwGetPrimaryMonitor()}) {
       int x{0};
@@ -92,17 +121,7 @@ window::window(unsigned int const scale, vec2<int> const &size, bool const follo
   }
   glfwMakeContextCurrent(handle.get());
   glfwSwapInterval(1);
-  glGenTextures(1, &texture);
-  glBindTexture(GL_TEXTURE_2D, texture);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, render::screen_width, render::screen_height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-  if(glGetError() != GL_NO_ERROR) throw std::runtime_error{"cannot allocate the TFX display texture"};
-  glDisable(GL_DITHER);
-  glEnable(GL_TEXTURE_2D);
-  glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_REPLACE);
+  presenter.emplace(api);
   wheel_offsets.emplace(handle.get(), vec2d{0, 0});
   glfwSetScrollCallback(handle.get(), [](GLFWwindow *target, double x, double y){
     if(auto entry{wheel_offsets.find(target)}; entry != wheel_offsets.end()) entry->second += vec2d{x, y};
@@ -124,7 +143,6 @@ window::window(unsigned int const scale, vec2<int> const &size, bool const follo
 window::~window() {
   wheel_offsets.erase(handle.get());
   window_instances.erase(handle.get());
-  glDeleteTextures(1, &texture);
 }
 GLFWwindow *window::get() const {
   return handle.get();
@@ -296,33 +314,14 @@ void window::present_frame(render::framebuffer const &image, render::palette con
 }
 void window::present(std::span<render::rgba_pixel const> const pixels, vec2<int> const &size) {
   if(pixels.size() != static_cast<size_t>(size.x) * static_cast<size_t>(size.y)) throw std::invalid_argument{"display pixels do not match their resolution"};
-  glBindTexture(GL_TEXTURE_2D, texture);
-  if(source_size != size) {
-    source_size = vec2<int>{size};
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, size.x, size.y, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    if(glGetError() != GL_NO_ERROR) throw std::runtime_error{"cannot allocate the display resolution"};
-  }
+  source_size = vec2<int>{size};
   int width{0};
   int height{0};
   glfwGetFramebufferSize(handle.get(), &width, &height);
   if(width <= 0 || height <= 0) return;
   auto const area{viewport(width, height, source_size, !follow_window)};
-  glViewport(0, 0, width, height);
-  glClearColor(0, 0, 0, 1);
-  glClear(GL_COLOR_BUFFER_BIT);
-  glViewport(area.position.x, area.position.y, area.size.x, area.size.y);
-  glBindTexture(GL_TEXTURE_2D, texture);
-  glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, size.x, size.y, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
-  glBegin(GL_TRIANGLE_STRIP);
-  glTexCoord2f(0, 0);
-  glVertex2f(-1, 1);
-  glTexCoord2f(0, 1);
-  glVertex2f(-1, -1);
-  glTexCoord2f(1, 0);
-  glVertex2f(1, 1);
-  glTexCoord2f(1, 1);
-  glVertex2f(1, -1);
-  glEnd();
+  presenter->upload(pixels, size);
+  presenter->draw({width, height}, area.position, area.size);
   glfwSwapBuffers(handle.get());
 }
 

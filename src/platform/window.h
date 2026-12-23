@@ -5,9 +5,13 @@
 #include <optional>
 #include <string>
 #include <GLFW/glfw3.h>
+#include "platform/image_presenter.h"
 #include "render/framebuffer.h"
 
 namespace tfx::platform {
+
+// Skip desktop OpenGL for windows created afterwards.
+void require_opengl_es();
 
 class glfw_runtime {
 public:
@@ -21,7 +25,7 @@ class window {
 private:
   glfw_runtime runtime;
   std::unique_ptr<GLFWwindow, decltype(&glfwDestroyWindow)> handle;
-  unsigned int texture{0};
+  std::optional<image_presenter> presenter;                                    // Released before the window and its context.
   GLFWkeyfun key_callback{nullptr};
   bool captured_click{false};
   std::array<bool, 2> fullscreen_keys{};

@@ -510,6 +510,8 @@ add_executable(tfx
   src/platform/screenshot.h
   src/platform/configuration.cpp
   src/platform/configuration.h
+  src/platform/image_presenter.cpp
+  src/platform/image_presenter.h
   src/platform/joysticks.cpp
   src/platform/joysticks.h
   src/platform/keyboard.cpp

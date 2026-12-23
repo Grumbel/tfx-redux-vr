@@ -71,6 +71,7 @@ By default, 3D rendering uses the **window’s actual pixel dimensions**, includ
 ```
 
 - `--fullscreen` starts on the monitor at its current desktop resolution. Alt+Enter switches back to the previous window. Automatic rendering follows the fullscreen framebuffer; `--resolution` keeps a fixed render size.
+- The finished image is displayed through OpenGL 3.3, or OpenGL ES 3.0 where that is unavailable. `--opengl-es` selects ES directly. Both show the same pixels; the 3D scene is still drawn by the CPU.
 - `--resolution WIDTHxHEIGHT` fixes the 3D render resolution, including aircraft and weapons in the arming screen. Without it, both follow the window’s framebuffer size. Widescreen and other aspect ratios use square pixels.
 - `--fov DEGREES` sets the horizontal field of view, from 10° to 170°. The main camera uses this angle. The missile-nose camera retains its wider view; the HUD pitch ladder and target markers follow the selected projection.
 - `--draw-distance CELLS` controls the terrain radius; `0` or `infinite` removes the far plane and includes the whole finite map. The original radius is 8 cells. Whole-map rendering can be expensive in the software renderer.
