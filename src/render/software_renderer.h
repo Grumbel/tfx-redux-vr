@@ -14,6 +14,8 @@
 
 namespace tfx::render {
 
+class draw_list;
+
 struct screen_vertex {
   vec2d position;
   vec2d uv;
@@ -48,6 +50,8 @@ private:
 public:
   framebuffer output;
   raster_clip clipping;
+  draw_list *recording{nullptr};                                               // Non-owning. Continuous scenes go here instead of the output.
+  camera const *recording_view{nullptr};
   software_renderer(resources::executable_tables const &tables, uint16_t procedural_seed = 0x4321);
   uint16_t procedural_state() const;
   void begin_points();

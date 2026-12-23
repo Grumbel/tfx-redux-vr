@@ -84,6 +84,7 @@ auto main(int const argc, char const *const argv[])->int try {
   bool language_selected{false};
   bool career_rules{false};
   bool fullscreen{false};
+  bool gpu_scene{false};
   std::optional<tfx::flight::control_source> control_override;
   std::optional<unsigned int> joystick;
   std::string presentation;
@@ -126,6 +127,7 @@ auto main(int const argc, char const *const argv[])->int try {
     ("waypoint-chevron", boost::program_options::value<std::string>()->value_name("on|off"), "Show the active waypoint on the HUD compass (default: on)")
     ("max-aircraft-dot-size", boost::program_options::value<std::string>()->value_name("PIXELS"), "Maximum diameter of distant aircraft dots in render pixels (default 5)")
     ("scale", boost::program_options::value<std::string>()->value_name("N"), "Initial window scale (320x200 or --resolution); 0 fits desktop")
+    ("gpu-scene", "Experimental: draw the 3D scene with the GPU; F11 switches during flight")
     ("opengl-es", "Display through OpenGL ES 3.0 instead of OpenGL 3.3")
     ("fullscreen", "Start fullscreen; Alt+Enter toggles at any time");
   boost::program_options::options_description allowed_options;
@@ -249,6 +251,8 @@ auto main(int const argc, char const *const argv[])->int try {
       replay = value();
     } else if(key == "skip-intro") {
       skip_intro = true;
+    } else if(key == "gpu-scene") {
+      gpu_scene = true;
     } else if(key == "opengl-es") {
       tfx::platform::require_opengl_es();
     } else if(key == "fullscreen") {
@@ -526,6 +530,7 @@ auto main(int const argc, char const *const argv[])->int try {
     .session_random{session_random},
     .sound{sound.get()},
     .inspect{inspect},
+    .gpu_scene{gpu_scene},
     .video{video},
     .graphics{&graphics},
 #ifndef NDEBUG

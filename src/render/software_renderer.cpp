@@ -4,6 +4,7 @@
 #include <cmath>
 #include <utility>
 #include "cockpit/vector_hud.h"
+#include "draw_list.h"
 #include "integer_polygon.h"
 #include "model_raster.h"
 #include "pattern_raster.h"
@@ -240,7 +241,8 @@ void software_renderer::finish_points() {
   collect_points = false;
   std::stable_sort(points.begin(), points.end(), [](auto const &a, auto const &b){return a.depth > b.depth;});
   for(auto const &point : points) {
-    if(point_depth.visible(point.ray, point.depth)) point_disc(point.position, point.diameter, point.colour, point.mode);
+    if(recording) recording->point(point.position, point.depth, point.diameter, *recording_view, point.colour, point.mode);
+    else if(point_depth.visible(point.ray, point.depth)) point_disc(point.position, point.diameter, point.colour, point.mode);
   }
   points.clear();
 }
@@ -262,6 +264,10 @@ void software_renderer::point_disc(vec2<int> const &position, int const extent, 
 
 void software_renderer::line(vec2d const &a, vec2d const &b, uint8_t const colour, int const width) {
   /// Integer Bresenham segments after camera clipping
+  if(recording) {
+    recording->screen_line(a, b, *recording_view, colour);
+    return;
+  }
   int x{static_cast<int>(std::lround(a.x))};
   int y{static_cast<int>(std::lround(a.y))};
   int const end_x{static_cast<int>(std::lround(b.x))};
@@ -329,7 +335,9 @@ void software_renderer::primitive(models::primitive const &source, std::span<mod
       // radius. A resolution-scaled floor can hide the entire fuselage.
       double const minimum_scale{source.point_role == models::point_role::aircraft ? 0.0 :
         source.point_role == models::point_role::particle ? std::max(pixel_scale, vga_pixel_scale(output.size)) : pixel_scale};
-      circle(x, y, static_cast<unsigned int>(std::max(source.radius * view.focal_distance / v.z, std::floor(minimum_scale / 2))), ink_index, source.mode);
+      auto const radius{static_cast<unsigned int>(std::max(source.radius * view.focal_distance / v.z, std::floor(minimum_scale / 2)))};
+      if(recording) recording->circle({x, y}, v.z, radius, view, ink_index, source.mode);
+      else circle(x, y, radius, ink_index, source.mode);
     }
     return;
   }
@@ -364,7 +372,15 @@ void software_renderer::primitive(models::primitive const &source, std::span<mod
     int const width{light_stroke && output.size != vec2<int>{screen_width, screen_height}
       ? static_cast<int>(std::lround(light_diameter(1, output.size, view.focal_distance, ((a.position + b.position) * .5).length())))
       : 1};
+    if(recording) {
+      recording->line(a.position, b.position, view, width, ink_index);
+      return;
+    }
     line(view.project(a.position, a.projection_scale), view.project(b.position, b.projection_scale), ink_index, width);
+    return;
+  }
+  if(recording && source.kind == models::primitive_kind::polygon) {
+    recording->polygon(source, camera_vertices, view, ink_index, texture, remap, overlay);
     return;
   }
   auto clipped{camera_vertices};

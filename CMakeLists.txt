@@ -444,6 +444,8 @@ add_library(tfx_core
   src/render/point_size.h
   src/render/point_visibility.h
   src/render/preview_state.h
+  src/render/draw_list.cpp
+  src/render/draw_list.h
   src/render/software_renderer.cpp
   src/render/software_renderer.h
   src/render/texture_overlay.h
@@ -512,6 +514,9 @@ add_executable(tfx
   src/platform/configuration.h
   src/platform/gamepad.cpp
   src/platform/gamepad.h
+  src/platform/gl_functions.h
+  src/platform/gpu_scene.cpp
+  src/platform/gpu_scene.h
   src/platform/image_presenter.cpp
   src/platform/image_presenter.h
   src/platform/joysticks.cpp
@@ -591,6 +596,13 @@ if(BUILD_TESTING)
   add_executable(redux_render_benchmark tests/redux_render_benchmark.cpp)
   target_link_libraries(redux_render_benchmark PRIVATE tfx_core)
   configure_first_party(redux_render_benchmark)
+  add_executable(draw_list_tests tests/draw_list_test.cpp)
+  target_link_libraries(draw_list_tests PRIVATE tfx_core)
+  configure_first_party(draw_list_tests)
+  add_test(NAME render.redux_draw_list COMMAND draw_list_tests)
+  add_executable(gpu_scene_benchmark tests/gpu_scene_benchmark.cpp src/platform/gpu_scene.cpp)
+  target_link_libraries(gpu_scene_benchmark PRIVATE tfx_core glfw)
+  configure_first_party(gpu_scene_benchmark)
   add_executable(redux_view_test tests/redux_view_test.cpp)
   target_link_libraries(redux_view_test PRIVATE tfx_core)
   configure_first_party(redux_view_test)

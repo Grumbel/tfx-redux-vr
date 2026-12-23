@@ -25,6 +25,7 @@ class window {
 private:
   glfw_runtime runtime;
   std::unique_ptr<GLFWwindow, decltype(&glfwDestroyWindow)> handle;
+  graphics_api api{graphics_api::opengl};
   std::optional<image_presenter> presenter;                                    // Released before the window and its context.
   GLFWkeyfun key_callback{nullptr};
   bool captured_click{false};
@@ -46,6 +47,7 @@ public:
   window &operator=(window const &) = delete;
   GLFWwindow *get() const;
   bool focused() const;
+  graphics_api graphics() const;
   vec2<int> const &resolution() const;
   // Window shortcuts stay active while modal screens replace their input handler.
   GLFWkeyfun set_key_callback(GLFWkeyfun callback);

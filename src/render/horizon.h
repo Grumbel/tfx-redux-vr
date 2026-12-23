@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <vector>
 #include "render/camera.h"
 #include "render/framebuffer.h"
@@ -38,6 +39,14 @@ struct horizon_surface {
   std::vector<vec2<int16_t>> vertices;
   bool rectangle{false};
 };
+// Shape of the sky and ground bands for a continuous camera.
+struct horizon_profile {
+  double height;
+  vec3d heading;
+  std::array<double, 10> sky_slopes;
+};
+horizon_profile measure_horizon(camera const &view);
+
 // Native 0xcaf84: original projected sky/ground bands and banked edge caps.
 std::vector<horizon_surface> horizon_surfaces(horizon_context const &context);
 

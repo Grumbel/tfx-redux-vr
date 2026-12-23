@@ -58,6 +58,7 @@ struct flight_options {
   math::random_state &session_random;
   audio::runtime *sound{nullptr};
   bool inspect{false};
+  bool gpu_scene{false};                                                       // Start with the experimental hardware renderer.
   render::view_settings video{};
   configuration::graphics_settings *graphics{nullptr};                         // Shared across campaign missions.
 #ifndef NDEBUG

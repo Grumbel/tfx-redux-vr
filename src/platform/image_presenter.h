@@ -6,6 +6,8 @@
 
 namespace tfx::platform {
 
+struct gl_functions;
+
 enum class graphics_api {
   opengl,
   opengl_es
@@ -15,8 +17,7 @@ enum class graphics_api {
 // The window's context must be current for construction, use and destruction.
 class image_presenter {
 private:
-  struct functions;
-  std::unique_ptr<functions const> gl;
+  std::unique_ptr<gl_functions const> gl;
   unsigned int program{0};
   unsigned int vertex_array{0};
   unsigned int texture{0};

@@ -279,3 +279,46 @@ The [square-root benchmarks](square-root-benchmarks.md) compare Vectorstorm's
 fast, coarse and SSE routines with standard functions, including 4K HUD drawing
 and pixel differences. The measured drawing paths retain standard square roots;
 the approximations did not improve their performance.
+
+## GPU scene prototype
+
+`--gpu-scene` draws the 3D scene with OpenGL 3.3 or ES 3.0 instead of the software
+rasteriser. **F11** switches between them during flight, including while paused.
+The software renderer remains the default and the reference.
+
+`software_renderer` hands continuous scenes to a `draw_list` when one is attached.
+The list keeps camera-space polygons, lines and discs in their authored paint
+order, so one indexed draw call reproduces the painter. Shaders perform the
+palette remapping, transparency and stipple, and write palette indices. Small
+lights are tested against a separate depth pass, as `point_visibility` does.
+
+In flight the image is read back so that the cockpit, HUD, recording and
+screenshots work unchanged. MFD camera views still use the software renderer.
+
+Known differences:
+
+- Textures and shading are perspective-correct, rather than linear along each row.
+- Live cockpit screens are resampled at twice the atlas resolution.
+- Sparse stipples (modes 2 and 3) use a fixed screen grid; mode 4 has its own noise.
+- Faces using logical XOR/AND/OR modes are skipped and counted as unsupported.
+- ES drivers may refuse the single-channel read-back.
+
+Reproduce the comparison, optionally writing both images:
+
+```sh
+cmake --build build --target gpu_scene_benchmark -j
+./build/gpu_scene_benchmark /path/to/TFX 16 30 1920 1080 /tmp/scene
+```
+
+Measured with a Release build on a Radeon RX 6700, full-detail models, median ms
+on a machine that was also doing other work:
+
+| Scene | Software | Record on CPU | GPU, one view | GPU, two views | Read-back |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1920×1080, 16 cells | 7.8 | 5.6 | 0.8 | 1.1 | 0.3 |
+| 1920×1080, whole map | 100.8 | 78.0 | 8.6 | 11.9 | 0.3 |
+
+At 16 cells, 99.99% of pixels are within 16 of 255 levels of the software image.
+Recording dominates: it interprets the model programs and transforms their
+vertices on the CPU. Two views share one recording. These timings exclude the
+cockpit, simulation, audio and presentation.

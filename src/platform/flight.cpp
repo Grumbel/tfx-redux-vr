@@ -62,6 +62,7 @@
 #include "flight/gear_controls.h"
 #include "flight/ground_service.h"
 #include "platform/gamepad.h"
+#include "platform/gpu_scene.h"
 #include "platform/joysticks.h"
 #include "flight/keyboard.h"
 #include "flight/mouse_input.h"
@@ -158,6 +159,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   auto &preferences{options.preferences};
   auto *const sound{options.sound};
   auto *active_window{shared_window};
+  std::unique_ptr<gpu_scene> scene_hardware;
   bool service_modal_closed{false};
   auto const sample{[&](audio::sample_priority const priority, auto const id){
     if(sound) sound->sample(priority, id);
@@ -232,6 +234,8 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   std::array<tfx::render::software_renderer, 2> instrument_renderers{tfx::render::software_renderer{tables}, tfx::render::software_renderer{tables}};
   std::array<std::optional<vec2<int>>, 2> instrument_positions{};
   world_renderer.output.resize(video.resolution);
+  bool hardware_scene{options.gpu_scene};
+  tfx::render::draw_list scene_list;
   tfx::cockpit::vector_hud hud_vectors{tables.instruments()};
   std::vector<uint8_t> hud_underlay;
   tfx::render::framebuffer display_frame;
@@ -2478,9 +2482,25 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
       std::function<void()> const effects{primary ? std::function<void()>{[&]{queue_effects(view);}} : std::function<void()>{}};
       auto const render_view{tfx::render::scene_camera(view, video)};
       scene.set_visual_lod_scale(video.lod_scale);
-      tfx::render::paint_horizon(world_renderer.output, render_view, ground_phase.sample());
+      // The context belongs to the window, so frames before it opens stay in software.
+      bool const hardware{hardware_scene && active_window};
+      if(hardware) {
+        if(!scene_hardware) scene_hardware = std::make_unique<gpu_scene>(active_window->graphics());
+        scene_list.begin();
+        world_renderer.recording = &scene_list;
+        world_renderer.recording_view = &render_view;
+      } else {
+        tfx::render::paint_horizon(world_renderer.output, render_view, ground_phase.sample());
+      }
       world_renderer.clipping = tfx::render::raster_clip::pixels({0, 0}, vec2<int>{render_view.viewport_maximum});
       auto const rendered{scene.draw(world_renderer, render_view, scene_radius, effects, inspect ? std::nullopt : std::optional<int32_t>{reference.y}, ground.height, primary ? tfx::world::scene_pass::primary : tfx::world::scene_pass::instrument)};
+      if(hardware) {
+        world_renderer.recording = nullptr;
+        world_renderer.recording_view = nullptr;
+        scene_hardware->upload(scene_list);
+        scene_hardware->draw(scene_list, render_view, ground_phase.sample(), world_renderer.output.size);
+        scene_hardware->read(world_renderer.output);
+      }
       if(primary && !paused) clean_trails();
       if(!paused && rendered.eject_player) ejection.request();
     }};
@@ -2787,6 +2807,13 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   if(!shared_window) owned_window = std::make_unique<tfx::platform::window>(scale, video.resolution, video.automatic_resolution, options.fullscreen);
   auto &window{shared_window ? *shared_window : *owned_window};
   active_window = &window;
+  // Its OpenGL objects must go before a window owned by this flight.
+  struct hardware_guard {
+    std::unique_ptr<gpu_scene> &scene;
+    ~hardware_guard() {
+      scene.reset();
+    }
+  } const release_hardware{scene_hardware};
   // Wayland maps the window after its first buffer: present before waiting for focus.
   window.present_frame(display_frame, *frame_colours);
   auto *const host{window.get()};
@@ -2953,6 +2980,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
     bool const quit_prompt{(down(GLFW_KEY_LEFT_SHIFT) || down(GLFW_KEY_RIGHT_SHIFT)) && quit_key};
     if((inspect || result_evaluated) && quit_prompt) break;
     if(result_evaluated && (pressed(GLFW_KEY_ENTER) || pressed(GLFW_KEY_KP_ENTER))) break;
+    if(pressed(GLFW_KEY_F11)) hardware_scene = !hardware_scene;
     if(!inspect && pressed(GLFW_KEY_4)) {
       try {
         auto const path{save_screenshot(options.data_directory, display_frame, frame_dac)};
@@ -3737,7 +3765,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
     ++frames;
     ++interval_frames;
     if(now - title_time >= .5) {
-      window.title(std::string{inspect ? "TFX Redux — scene inspection — " : "TFX Redux — " + std::string{simple_mode ? "Simple" : arcade_mode ? "Arcade" : preferences.model == simulation::flight_model::realistic ? "Realistic" : "Military-spec"} + " flight — "} + mission_name + " / " + environment.name + " / " + environment.lighting_name + " — " + std::to_string(static_cast<int>(interval_frames / (now - title_time))) + " fps");
+      window.title(std::string{inspect ? "TFX Redux — scene inspection — " : "TFX Redux — " + std::string{simple_mode ? "Simple" : arcade_mode ? "Arcade" : preferences.model == simulation::flight_model::realistic ? "Realistic" : "Military-spec"} + " flight — "} + mission_name + " / " + environment.name + " / " + environment.lighting_name + " — " + std::to_string(static_cast<int>(interval_frames / (now - title_time))) + " fps" + (hardware_scene ? " (GPU scene)" : ""));
       title_time = now;
       interval_frames = 0;
     }

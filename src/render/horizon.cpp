@@ -300,17 +300,27 @@ void paint_horizon(framebuffer &output, horizon_context const &context) {
   }
 }
 
-void paint_horizon(framebuffer &output, camera const &view, int16_t const ground_phase) {
+horizon_profile measure_horizon(camera const &view) {
   double const height{std::max(100.0, -view.position.y / 4)};
   // The original projects the sky profile along the camera heading and
   // extends each edge parallel to the horizon. Using radial distance here
   // would bend the bands towards the corners of the screen.
   auto const heading{vec3d{view.forward.x, 0, view.forward.z}.normalise_safe_copy()};
-  std::array<double, sky_bands.size()> sky_slopes{};
+  horizon_profile result{
+    .height{height},
+    .heading{vec3d{heading}},
+    .sky_slopes{},
+  };
+  static_assert(sky_bands.size() == result.sky_slopes.size());
   for(size_t i{0}; i < sky_bands.size(); ++i) {
     auto const &band{sky_bands[i]};
-    sky_slopes[i] = std::max(0.0, (band.height_offset - height - 350) / band.depth);
+    result.sky_slopes[i] = std::max(0.0, (band.height_offset - height - 350) / band.depth);
   }
+  return result;
+}
+
+void paint_horizon(framebuffer &output, camera const &view, int16_t const ground_phase) {
+  auto const [height, heading, sky_slopes]{measure_horizon(view)};
   output.pixels.fill(0);
   auto const dx{view.right / view.focal_distance};
   double const depth_step{dx.dot(heading)};

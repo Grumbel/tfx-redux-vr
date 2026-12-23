@@ -72,7 +72,7 @@ window::window(unsigned int const scale, vec2<int> const &size, bool const follo
     handle.reset(glfwCreateWindow((automatic || follow_window ? render::screen_width : size.x) * initial_scale, (automatic || follow_window ? render::screen_height : size.y) * initial_scale, "TFX Redux — scene inspection", nullptr, nullptr));
     return handle != nullptr;
   }};
-  auto api{opengl_es_only ? graphics_api::opengl_es : graphics_api::opengl};
+  api = opengl_es_only ? graphics_api::opengl_es : graphics_api::opengl;
   if(opengl_es_only) {
     create(api);
   } else {
@@ -149,6 +149,9 @@ GLFWwindow *window::get() const {
 }
 bool window::focused() const {
   return glfwGetWindowAttrib(handle.get(), GLFW_FOCUSED) == GLFW_TRUE;
+}
+graphics_api window::graphics() const {
+  return api;
 }
 vec2d window::take_scroll() {
   return std::exchange(wheel_offsets.at(handle.get()), vec2d{0, 0});
