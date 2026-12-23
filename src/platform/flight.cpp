@@ -61,6 +61,7 @@
 #include "flight/fuel_gauge.h"
 #include "flight/gear_controls.h"
 #include "flight/ground_service.h"
+#include "platform/gamepad.h"
 #include "platform/joysticks.h"
 #include "flight/keyboard.h"
 #include "flight/mouse_input.h"
@@ -2791,11 +2792,37 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   auto *const host{window.get()};
   std::string active_stick;
   tfx::flight::joystick_buttons stick_buttons;
-  auto const poll_stick{[&]()->uint8_t {
-    if(preferences.control != tfx::flight::control_source::joystick || arcade_mode) return 0;
-    auto const *device{tfx::flight::select_joystick(connected_joysticks(),
+  auto const steering_device{[&]()->tfx::flight::joystick_device const * {
+    if(preferences.control != tfx::flight::control_source::joystick || arcade_mode) return nullptr;
+    return tfx::flight::select_joystick(connected_joysticks(),
       options.graphics ? std::string_view{options.graphics->joystick_device} : std::string_view{},
-      options.graphics ? options.graphics->joystick_slot_override : std::nullopt)};
+      options.graphics ? options.graphics->joystick_slot_override : std::nullopt);
+  }};
+  auto const poll_gamepad{[&]()->std::optional<gamepad_input> {
+    auto const *device{inspect ? nullptr : steering_device()};
+    GLFWgamepadstate state;
+    if(!device || !device->gamepad || !glfwGetGamepadState(device->slot, &state)) return {};
+    return translate_gamepad(state);
+  }};
+  auto const read_keys{[&](std::optional<gamepad_input> const &pad){
+    pause_input::snapshot keys{};
+    if(!window.focused()) return keys;
+    for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {
+      auto const index{static_cast<size_t>(key)};
+      keys[index] = window.key_down(key) || (pad && pad->keys[index]);
+    }
+    return keys;
+  }};
+  auto const poll_stick{[&](std::optional<gamepad_input> const &pad)->uint8_t {
+    if(preferences.control != tfx::flight::control_source::joystick || arcade_mode) return 0;
+    auto const *device{steering_device()};
+    if(pad) {
+      active_stick.clear();
+      stick_buttons = {};
+      simple_controls.source = tfx::flight::control_source::joystick;
+      simple_controls.joystick = tfx::flight::joystick_axes(pad->stick, preferences.joystick_scale);
+      return 0;                                                                // Its buttons arrive as keys.
+    }
     int count{0};
     auto const *axes{device ? glfwGetJoystickAxes(device->slot, &count) : nullptr};
     if(!axes || count < 2) {
@@ -2837,7 +2864,8 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
   uint8_t camera_buttons{0};
   std::array<bool, GLFW_KEY_LAST + 1> held{false};
   // A key that closed the launch screen is not a new in-flight press.
-  for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) held[static_cast<unsigned int>(key)] = window.key_down(key);
+  held = read_keys(poll_gamepad());
+  bool centre_held{false};
   pause_input pause_keys;
   pause_keys.synchronise(held, window.focused());
   tfx::simulation::timer_counter counter{0};
@@ -2893,10 +2921,8 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
       mouse_control = {};
       designator_mouse.reset();
     }
-    pause_input::snapshot keys{};
-    if(focused) {
-      for(int key = GLFW_KEY_SPACE; key <= GLFW_KEY_LAST; ++key) keys[static_cast<size_t>(key)] = window.key_down(key);
-    }
+    auto const pad{focused ? poll_gamepad() : std::nullopt};
+    auto keys{read_keys(pad)};
     if(pause_keys.update(keys, paused && !inspect && !result_evaluated, focused)) paused = false;
     auto const down{[&](int const key){return keys[static_cast<size_t>(key)] && !pause_keys.consumed(key);}};
     auto const pressed{[&](int const key, bool const bound = true){
@@ -3037,10 +3063,8 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
       window.take_captured_click();
       // The modal screen consumed its closing make-code. Do not turn a
       // still-held M/Escape into another map request or an ejection press.
-      for(int key{GLFW_KEY_SPACE}; key <= GLFW_KEY_LAST; ++key) {
-        keys[static_cast<size_t>(key)] = window.focused() && window.key_down(key);
-        held[static_cast<size_t>(key)] = keys[static_cast<size_t>(key)];
-      }
+      keys = read_keys(poll_gamepad());
+      held = keys;
       pause_keys.synchronise(keys, window.focused());
       flight_clock.resume(counter, {
         .model{preferences.model},
@@ -3102,7 +3126,7 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
         if(pressed(key)) select_view(action);
       }
     }
-    uint8_t const stick_mask{focused && !inspect && !paused && !result_evaluated ? poll_stick() : uint8_t{0}};
+    uint8_t const stick_mask{focused && !inspect && !paused && !result_evaluated ? poll_stick(pad) : uint8_t{0}};
     bool const designator_mouse_mode{!inspect && !result_evaluated && designator_view};
     if(designator_mouse_mode != designator_mouse_active) {
       designator_mouse_active = designator_mouse_mode;
@@ -3144,7 +3168,9 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
         | (focused && glfwGetMouseButton(host, GLFW_MOUSE_BUTTON_RIGHT) == GLFW_PRESS ? 2 : 0))};
     bool const click_to_centre{looking || (orbiting && (paused || (!arcade_mode && !simple_mode)))};
     camera_buttons &= mouse_buttons;
-    if(clicked && captured && !capture_changed && click_to_centre) {
+    bool const pad_centre{pad && pad->centre_view && !std::exchange(centre_held, pad->centre_view)};
+    if(!pad || !pad->centre_view) centre_held = false;
+    if(((clicked && captured && !capture_changed) || (pad_centre && !result_evaluated)) && click_to_centre) {
       // Keep this click out of the throttle input if the view changes before release.
       camera_buttons |= mouse_buttons;
       if(looking) {
@@ -3154,6 +3180,15 @@ flight_result fly_mission(resources::archive const &game, resources::executable_
         external_orbit.reset();
       }
       mouse_started = false;
+    }
+    if(pad && !result_evaluated) {
+      double constexpr look_speed{500};                                        // Mouse counts per second; about 115 degrees.
+      vec2d const movement{vec2d{pad->look} * (look_speed * elapsed)};
+      if(designator_mouse_mode) {
+        designator_mouse.move(movement);
+      } else if(orbiting) {
+        external_orbit.move(movement);
+      } else if(looking) cockpit_look.move(movement);
     }
     // Capture can enqueue a cursor warp. Let the next poll consume it before
     // taking a new baseline, otherwise that warp becomes a steering command.

@@ -10,6 +10,22 @@ Press **backtick** (the key to the left of **1**) to open the flight menu. With 
 
 With **Joystick** selected, **Automatic** prefers a flight stick or yoke, then an ordinary controller. To pick the stick on a split HOTAS such as the X56, open **Device…** and select it by name. Redux remembers the device when USB slots change and uses keyboard steering while it’s unplugged. The stick supplies pitch, roll and the first four buttons. Use the keyboard for throttle and rudder.
 
+Controllers with a standard gamepad layout use these controls when **Joystick** is selected. `--list-joysticks` marks them `[gamepad]`. Flight sticks keep the original button mapping. Menus still need the mouse or keyboard, as does the landing gear (`G`).
+
+| Gamepad | Action |
+|---|---|
+| Left stick | Pitch and roll |
+| Right stick | Look around, orbit external views or aim the designator; press to centre the view |
+| Right / left trigger | Increase / decrease thrust |
+| Left stick press | Increase afterburner; the left trigger steps it down |
+| Left / right bumper | Rudder |
+| A | Fire |
+| B / X | Select air-to-ground / air-to-air weapons |
+| Y | Cycle targets |
+| D-pad up / down | Virtual cockpit / chase view |
+| D-pad left / right | Airbrake / release chaff and flares |
+| Start / Back | Pause / flight menu |
+
 Military-spec and Realistic accept manual rudder input below 205 m/s (about 398 knots true airspeed). At higher speeds the rudder returns to centre. Bank to turn at those speeds.
 
 **Ctrl+F1 is DOSBox's key mapper**, not a TFX menu. Its separate screen and key assignments belong to the emulator; see the [DOSBox manual](https://www.dosbox.com/DOSBoxManual.html). The native ports do not include that emulator screen.
@@ -18,7 +34,7 @@ The saved `LANG` values are 1 English, 2 French, 3 German, 4 Italian and 5 Spani
 
 Fresh installations start with **Military-spec flight and keyboard steering**. Redux reads the flight model from `TFX.CFG`. It also uses that file’s controller setting until you make a choice in the flight menu, which is saved in `REDUX.CFG`. For one launch, `--flight-model` selects `arcade`, `simple`, `realistic` or `military-spec`, and `--control` selects `keyboard`, `mouse` or `joystick` where the model supports it. `--list-joysticks` prints controller names and slot numbers. `--joystick=N` selects a slot (0–15) for that launch. A DOS configuration without `MODEL` starts in Arcade.
 
-Joystick buttons follow the original mapping: fire, select ground weapons, select air weapons and cycle targets on buttons 1–4. Stick sensitivity uses the original `JOYSCALE` setting.
+Buttons on flight sticks and other controllers without a gamepad layout follow the original mapping: fire, select ground weapons, select air weapons and cycle targets on buttons 1–4. Stick sensitivity uses the original `JOYSCALE` setting.
 
 Joystick sensitivity, world detail, recovery and realism settings are saved in the installation’s `TFX.CFG`. The dialogs include flight model, controls, joystick sensitivity, world detail, recovery and realism settings. The sound switch controls the original sampled effects and speech. The **Graphics** button opens Redux’s display options: automatic or fixed render resolution, window scale, horizontal FOV, draw distance and LOD scale. Click a value to type; the arrow buttons step through values and resolution presets. Tab selects the next field and keyboard arrows adjust it. Enter finishes an edit; Apply saves and returns to flight. Cancel discards changes, while Defaults restores the graphics defaults for the next Apply. A paused flight stays paused. Choices are saved in `REDUX.CFG` in the selected installation; command-line options override individual saved choices at startup.
 

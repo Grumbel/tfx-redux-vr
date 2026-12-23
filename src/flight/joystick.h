@@ -17,6 +17,7 @@ struct joystick_device {
   int axes;
   int buttons;
   joystick_role role;
+  bool gamepad{false}; // Has a standard gamepad layout.
   bool operator==(joystick_device const &) const = default;
 };
 joystick_role classify_joystick(std::string_view name);

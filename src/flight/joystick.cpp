@@ -50,6 +50,8 @@ joystick_role classify_joystick(std::string_view const name) {
   }
   // A driver can call both halves a joystick; look for the auxiliary device first.
   if(lower.contains("throttle") || lower.contains("pedal") || lower.contains("rudder")) return joystick_role::auxiliary;
+  // This flight stick has a gamepad mapping but does not call itself a stick.
+  if(lower.contains("extreme 3d")) return joystick_role::flight_stick;
   if(lower.contains("stick") || lower.contains("yoke") || lower.contains("hotas")) return joystick_role::flight_stick;
   return joystick_role::generic;
 }

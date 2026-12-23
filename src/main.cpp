@@ -335,6 +335,7 @@ auto main(int const argc, char const *const argv[])->int try {
     if(devices.empty()) std::cout << "No joysticks detected.\n";
     for(auto const &device : devices) {
       std::cout << device.slot << ": " << device.name << " (" << device.axes << " axes, " << device.buttons << " buttons)"
+                << (device.gamepad ? " [gamepad]" : "")
                 << (&device == automatic ? " [automatic steering]" : "") << '\n';
     }
     return EXIT_SUCCESS;

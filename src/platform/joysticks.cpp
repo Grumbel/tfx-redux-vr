@@ -33,7 +33,10 @@ std::span<flight::joystick_device const> connected_joysticks() {
     auto const *guid{glfwGetJoystickGUID(slot)};
     std::string const key{guid && *guid ? guid : name};
     auto const id{key + "/" + std::to_string(occurrences[key]++)};
-    devices.push_back({slot, name, id, axes, buttons, flight::classify_joystick(name)});
+    auto const role{flight::classify_joystick(name)};
+    // Mapping databases also describe flight sticks; keep their raw axes and buttons.
+    bool const gamepad{role == flight::joystick_role::generic && glfwJoystickIsGamepad(slot) == GLFW_TRUE};
+    devices.push_back({slot, name, id, axes, buttons, role, gamepad});
   }
   return devices;
 }

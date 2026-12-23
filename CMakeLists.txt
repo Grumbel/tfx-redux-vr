@@ -510,6 +510,8 @@ add_executable(tfx
   src/platform/screenshot.h
   src/platform/configuration.cpp
   src/platform/configuration.h
+  src/platform/gamepad.cpp
+  src/platform/gamepad.h
   src/platform/image_presenter.cpp
   src/platform/image_presenter.h
   src/platform/joysticks.cpp
@@ -629,6 +631,10 @@ if(BUILD_TESTING)
   target_link_libraries(pause_input_tests PRIVATE tfx_core glfw)
   configure_first_party(pause_input_tests)
   add_test(NAME platform.pause_resume_input COMMAND pause_input_tests)
+  add_executable(gamepad_tests tests/gamepad_test.cpp src/platform/gamepad.cpp)
+  target_link_libraries(gamepad_tests PRIVATE tfx_core glfw)
+  configure_first_party(gamepad_tests)
+  add_test(NAME platform.gamepad_controls COMMAND gamepad_tests)
   add_executable(recording_tests tests/recording_test.cpp)
   target_link_libraries(recording_tests PRIVATE tfx_core)
   configure_first_party(recording_tests)
