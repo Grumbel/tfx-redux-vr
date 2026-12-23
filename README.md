@@ -76,6 +76,20 @@ cmake --build build -j
 ./build/tfx
 ```
 
+### Nix
+
+`nix build` compiles everything from scratch and runs all tests, so use it for packaging. For development, `nix develop` provides the dependencies and these incremental helpers:
+
+| Command | Action |
+|---|---|
+| `tfx-build [TARGET...]` | Build the game, or the named CMake targets |
+| `tfx-run [ARGS]` | Build, then run the game |
+| `tfx-run-gdb [ARGS]` | Build, then run under gdb |
+| `tfx-test [CTEST ARGS]` | Build everything, then run the tests |
+| `tfx-configure [CMAKE ARGS]` | Configure again from scratch (otherwise automatic) |
+
+They also work directly, e.g. `nix develop -c tfx-run --data-dir /path/to/TFX`. Builds are Debug in `build-nix-debug/`, cached with ccache; set `CMAKE_BUILD_TYPE=Release` for a separate Release tree, or `TFX_BUILD_DIR` for another location.
+
 ## Development
 
 Redux builds on the [TFX C++ reconstruction](https://github.com/Lost-Engines/tfx-cpp) of the September 1994 release, version 2.05. For the research and developer tools, see:
